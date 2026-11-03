@@ -1,0 +1,11 @@
+﻿*.aux
+*.log
+*.toc
+*.bbl
+*.blg
+*.out
+*.lof
+*.lot
+*.loa
+*.synctex.gz
+lit/dedupe/
