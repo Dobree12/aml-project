@@ -10,38 +10,48 @@
 \documentclass[runningheads,a4paper,11pt]{report}
 
 \usepackage{algorithmic}
-\usepackage{algorithm} 
+\usepackage{algorithm}
 \usepackage{array}
 \usepackage{amsmath}
 \usepackage{amsfonts}
 \usepackage{amssymb}
 \usepackage{amsthm}
+\usepackage{booktabs}
 \usepackage{caption}
-\usepackage{comment} 
-\usepackage{epsfig} 
+\usepackage{comment}
+\usepackage{epsfig}
 \usepackage{fancyhdr}
 \usepackage[T1]{fontenc}
-\usepackage{geometry} 
+\usepackage{lmodern}
+\usepackage{geometry}
 \usepackage{graphicx}
-\usepackage[colorlinks]{hyperref} 
-\usepackage[latin1]{inputenc}
+\usepackage[colorlinks]{hyperref}
+\usepackage[utf8]{inputenc}
 \usepackage{multicol}
-\usepackage{multirow} 
+\usepackage{multirow}
 \usepackage{rotating}
 \usepackage{setspace}
 \usepackage{subfigure}
+\usepackage{tabularx}
 \usepackage{url}
 \usepackage{verbatim}
 \usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,calc}
+\usepackage{pgfgantt}
 
 \geometry{a4paper,top=3cm,left=2cm,right=2cm,bottom=3cm}
 
+% Marker for content that still has to be filled in by the team
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+
+\setlength{\headheight}{24pt}
 \pagestyle{fancy}
 \fancyhf{}
-\fancyhead[LE,RO]{Project's name}
-\fancyhead[RE,LO]{Author's name}
-\fancyfoot[RE,LO]{Advanced Machine Learning --- 2026-2027}
-\fancyfoot[LE,RO]{\thepage}
+\fancyhead[R]{Mosaic of Evidence}
+\fancyhead[L]{Lazar, Paloti, Tripon}
+\fancyfoot[L]{Advanced Machine Learning --- 2026-2027}
+\fancyfoot[R]{\thepage}
 
 \renewcommand{\headrulewidth}{2pt}
 \renewcommand{\footrulewidth}{1pt}
@@ -51,9 +61,9 @@
   \color{lime}\leaders\hrule height \footrulewidth\hfill}}
 
 \hypersetup{
-pdftitle={artTitle},
-pdfauthor={name},
-pdfkeywords={pdf, latex, tex, ps2pdf, dvipdfm, pdflatex},
+pdftitle={Mosaic of Evidence: Multi-Agent AI for Lung Cancer Virtual Biopsy and Clinical Decision Support},
+pdfauthor={Bianca Lazar, Dobre Paloti, Briana Tripon},
+pdfkeywords={lung cancer, CT, multi-task learning, vision transformer, RAG, multi-agent systems},
 bookmarksnumbered,
 pdfstartview={FitH},
 urlcolor=cyan,
@@ -79,9 +89,13 @@ BABE\c S BOLYAI UNIVERSITY, CLUJ NAPOCA, ROM\^ ANIA
 
 FACULTY OF MATHEMATICS AND COMPUTER SCIENCE
 
-\vspace{6cm}
+\vspace{5cm}
 
-\Huge \textbf{TITLE}
+\Huge \textbf{Mosaic of Evidence}
+
+\vspace{0.5cm}
+
+\Large Multi-Agent AI for Lung Cancer Virtual Biopsy\\ and Clinical Decision Support
 
 \vspace{1cm}
 
@@ -90,14 +104,17 @@ FACULTY OF MATHEMATICS AND COMPUTER SCIENCE
 \end{center}
 
 
-\vspace{5cm}
+\vspace{4cm}
 
 \begin{flushright}
-\Large{\textbf{Author(s)}}\\
-Name, specialisation, group, email
+\Large{\textbf{Authors}}\\
+\normalsize
+Lazar Bianca-Maria, Software Engineering, 258/1, bianca.maria.lazar@stud.ubbcluj.ro\\
+Paloti Dobre, Software Engineering, 258/2, dobre.paloti@stud.ubbcluj.ro\\
+Tripon Briana, Software Engineering, 258/2, briana.tripon@stud.ubbcluj.ro
 \end{flushright}
 
-\vspace{4cm}
+\vspace{3cm}
 
 \begin{center}
 2026-2027
@@ -108,26 +125,13 @@ Name, specialisation, group, email
 \pagenumbering{gobble}
 
 \begin{abstract}
-	Text of abstract. Short info about: 
-	\begin{itemize}
-		\item project relevance/importance, 
-		\item inteligent methods used for solving, 
-		\item data involved in the numerical experiments; 
-		\item conclude by the the results obtained.
-		\item Please add a graphical abstract of your work. 
-	\end{itemize}
+Lung cancer is the most frequently diagnosed cancer and the leading cause of cancer death worldwide \cite{bray2024globocan}. Low-dose CT screening reduces lung cancer mortality \cite{nlst2011}, but it produces a large number of pulmonary nodules that radiologists must characterise, most of them benign, with considerable inter-reader variability. Confirming malignancy, histological subtype and actionable mutations (e.g.\ EGFR, KRAS, ALK) currently requires an invasive biopsy.
 
-	
+This project proposes \emph{Mosaic of Evidence}, a multi-agent decision-support system that acts as a junior radiology assistant. From a chest CT scan and a nodule location, the system (i) estimates the malignancy risk and the morphological attributes of the nodule, (ii) performs a \emph{virtual biopsy} by predicting the tumour subtype and actionable biomarkers with a multi-task deep model (CNN baseline, then Vision Transformers with deformable attention), (iii) retrieves supporting evidence from clinical guidelines and scientific articles through Retrieval-Augmented Generation (RAG), and (iv) combines all findings into a structured, cited report through a team of cooperating agents, keeping the radiologist in the loop.
 
-\noindent
-\textbf{\textcolor{green}{Remind that a good report should:}}
-\begin{itemize}	
-	\item be fun to read with many figures and visualizations;
-	\item be easy to follow even for AI/ML novice;
-	\item clearly convey the potential of AI/ML to the application domain;
-	\item around 10 minutes to read (although this is not a hard constraint).
-\end{itemize}
+The experiments use the public LIDC-IDRI \cite{armato2011lidc} and LNDb \cite{pedrosa2019lndb} lung nodule databases, complemented by radiogenomic collections from The Cancer Imaging Archive \cite{bakr2018radiogenomic,li2020lungpetctdx} for the subtype and biomarker tasks. This first version of the report covers the problem definition and the review of related work; the experimental results will be added in the next stages.
 
+The graphical abstract of the project is shown in Figure~\ref{fig:graphicalAbstract}.
 \end{abstract}
 
 
@@ -150,84 +154,386 @@ Name, specialisation, group, email
 \pagenumbering{arabic}
 
 
+%=====================================================================
+\chapter*{Team}
+\addcontentsline{toc}{chapter}{Team}
+\label{chapter:team}
+%=====================================================================
+
+\section*{Team members}
+
+\begin{table}[htbp]
+\centering
+\caption{Team members and roles.}
+\label{tab:team}
+\footnotesize
+\begin{tabularx}{\textwidth}{p{2.4cm} p{6cm} X}
+\toprule
+\textbf{Name} & \textbf{Specialisation, group / email} & \textbf{Role in the project} \\
+\midrule
+Lazar Bianca  & Software Engineering, 258/1\newline \texttt{bianca.maria.lazar@stud.ubbcluj.ro} & Medical image analysis: data pipeline, CNN baseline, multi-task model, ViT experiments \\
+Paloti Dobre  & Software Engineering, 258/2\newline \texttt{dobre.paloti@stud.ubbcluj.ro} & Agentic orchestration, application development and deployment, report integration \\
+Tripon Briana & Software Engineering, 258/2\newline \texttt{briana.tripon@stud.ubbcluj.ro} & Literature review, knowledge base and RAG system, evaluation of generated reports \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+
+\section*{Planned tasks}
+
+The project is developed in four stages, aligned with the evaluation milestones of the course. The planned schedule is shown in Figure~\ref{fig:gantt}.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{ganttchart}[
+    hgrid,
+    vgrid,
+    x unit=0.75cm,
+    y unit chart=0.55cm,
+    title height=1,
+    bar height=0.6,
+    bar/.append style={fill=green!35},
+    milestone/.append style={fill=red!70},
+    group/.append style={fill=black!70},
+    bar label font=\footnotesize,
+    group label font=\footnotesize\bfseries,
+    milestone label font=\footnotesize\itshape
+  ]{1}{14}
+  \gantttitle{Semester weeks}{14} \\
+  \gantttitlelist{1,...,14}{1} \\
+  \ganttgroup{Stage 1: problem \& related work}{1}{5} \\
+  \ganttbar{Literature review (all)}{1}{5} \\
+  \ganttbar{Problem definition (all)}{2}{5} \\
+  \ganttmilestone{Report -- Seminar 3}{5} \\
+  \ganttgroup{Stage 2: EDA \& ML models}{5}{8} \\
+  \ganttbar{Data download \& EDA (LB)}{5}{7} \\
+  \ganttbar{CNN baseline, multi-task (LB)}{6}{8} \\
+  \ganttmilestone{Pipeline \& first results -- Seminar 4}{8} \\
+  \ganttgroup{Stage 3: advanced models \& agents}{8}{11} \\
+  \ganttbar{ViT / deformable attention (LB)}{8}{10} \\
+  \ganttbar{RAG knowledge base (TB)}{8}{10} \\
+  \ganttbar{Agent orchestration (PD)}{9}{11} \\
+  \ganttmilestone{New experiments -- Seminar 6}{11} \\
+  \ganttgroup{Stage 4: deployment \& presentation}{11}{14} \\
+  \ganttbar{App deployment (PD)}{11}{13} \\
+  \ganttbar{SWOT, slides, teaser (all)}{12}{14} \\
+  \ganttmilestone{Final presentation -- Seminar 7}{14}
+\end{ganttchart}%
+}
+\caption{Gantt chart of the project (LB = Lazar Bianca, PD = Paloti Dobre, TB = Tripon Briana).}
+\label{fig:gantt}
+\end{figure}
+
+
+%=====================================================================
 \chapter{Introduction}
 \label{chapter:introduction}
+%=====================================================================
 
 \section{What? Why? How?}
 \label{section:what}
 
-Motivate and abstractly describe the problem you are addressing and how you are addressing it. 
-\begin{itemize}
-	\item What is the (scientific) problem? 
-	\item Why is it important? 
-	\item What is your basic approach? 
-\end{itemize}
+\paragraph{What is the problem?}
+When a pulmonary nodule is found on a chest computed tomography (CT) scan, the radiologist has to answer a chain of questions: \emph{Is it malignant? If so, what type of tumour is it? Is it likely to carry a mutation that makes the patient eligible for a targeted therapy? What do the clinical guidelines recommend next?} Today, the first question is answered by visual assessment and guideline-based scores, while the others require an invasive biopsy followed by histopathology and molecular testing. In this project we build an AI assistant that supports the radiologist along this whole chain, from the image to an evidence-backed recommendation.
 
-A short discussion of how it fits into related work in the area is also desirable. Summarize the basic results and conclusions that you will present. 
+\paragraph{Why is it important?}
+Lung cancer was responsible for almost 2.5 million new cases and 1.8 million deaths in 2022, being both the most frequently diagnosed cancer and the leading cause of cancer death worldwide \cite{bray2024globocan}. The National Lung Screening Trial showed that low-dose CT screening reduces lung cancer mortality by 20\% compared to chest radiography, but also that 96.4\% of the positive screening results were false positives \cite{nlst2011}. As screening programmes expand, radiologists face a growing number of nodules, most of them benign, and their assessments vary considerably between readers. Biopsies are invasive, carry clinical risks and sample only a small part of a heterogeneous tumour. A reliable, non-invasive \emph{virtual biopsy} that also explains its reasoning with clinical evidence could reduce unnecessary procedures and speed up the diagnosis.
+
+\paragraph{How do we approach it?}
+We combine three families of AI methods into one system:
+\begin{enumerate}
+	\item \textbf{Deep learning for medical imaging} -- a CNN baseline for nodule malignancy classification, extended to a \emph{multi-task} model that jointly predicts the malignancy risk, the nodule attributes, the tumour subtype and actionable biomarkers, and then to Vision Transformers with deformable attention;
+	\item \textbf{Retrieval-Augmented Generation (RAG)} -- a knowledge base built from clinical guidelines (e.g.\ Fleischner, Lung-RADS) and scientific articles, from which relevant evidence is retrieved for each case;
+	\item \textbf{Multi-agent orchestration} -- a team of specialised agents (Image Analysis, Biomarker Prediction, Literature Retrieval, Clinical Reasoning and Report Generation) that cooperate to produce a structured report which is then validated by the radiologist.
+\end{enumerate}
+
+Existing work addresses these components largely in isolation: imaging models predict malignancy or a single mutation, while clinical LLM agents rarely use dedicated 3D imaging models. Our system brings them together in a single, traceable workflow (see Chapter~\ref{chapter:stateOfArt}).
 
 \section{Paper structure and original contribution(s)}
 \label{section:structure}
 
-The research presented in this paper advances the theory, design, and implementation of several particular models. 
+The main contribution of this report is to present an intelligent multi-task deep learning approach for the non-invasive characterisation of lung nodules from CT scans, predicting simultaneously their malignancy, attributes, histological subtype and actionable biomarkers.
 
-The main contribution of this report is to present an intelligent algorithm for solving the problem of $\ldots$.
+The second contribution consists of a retrieval-augmented, multi-agent architecture that links every prediction to evidence from clinical guidelines and scientific literature, emulating the behaviour of a junior radiology decision-support assistant.
 
-The second contribution of this report consists of building an intuitive, easy-to-use and user
-friendly software application. Our aim is to build an algorithm that will help $\ldots$.
+The third contribution consists of building an intuitive, easy-to-use application that allows a radiologist to upload a CT scan, inspect the predictions and their visual explanations, and review, correct or reject the generated report.
 
-The third contribution of this thesis consists of $\ldots$.
-
-The present work contains $xyz$ bibliographical references and is structured in five chapters as follows.
-
-The first chapter/section is a short introduction in $\ldots$.
-
-The second chapter/section describes $\ldots$.
-
-The chapter/section \ref{chapter:proposedApproach} details $\ldots$.
+The report is structured as follows. Chapter~\ref{chapter:introduction} introduces the problem and the motivation. Chapter~\ref{section:scientificProblem} defines the problem informally and formally and describes the available data. Chapter~\ref{chapter:stateOfArt} reviews the related work and positions our approach with respect to it. Chapter~\ref{chapter:proposedApproach} details the investigated approach and the experiments, Chapter~\ref{chapter:governance} discusses the governance aspects, and Chapter~\ref{chapter:concl} concludes the report.
 
 
-
+%=====================================================================
 \chapter{Scientific Problem}
 \label{section:scientificProblem}
-
+%=====================================================================
 
 \section{Problem definition}
 \label{section:problemDefinition}
 
-Give a description of the problem.
-Explain why it must be solved by an intelligent algorithm. 
-Details the advantages and/or disadvantages of solving the problem by a (some) given method(s).
+\subsection{Informal description}
 
-Precisely define the problem you are addressing (i.e. formally specify the inputs and outputs). Elaborate on why this is an interesting and important problem.
+A radiologist reading a chest CT scan detects a pulmonary nodule. To decide what happens next, they must estimate how likely the nodule is to be malignant, interpret its morphology (size, margin, spiculation, texture, calcification), and match these findings to the recommendations of clinical guidelines such as the Fleischner Society guidelines \cite{macmahon2017fleischner} or Lung-RADS \cite{acr2022lungrads}. If cancer is suspected, the patient usually undergoes a biopsy to establish the histological subtype (e.g.\ adenocarcinoma or squamous cell carcinoma) and, for non-small cell lung cancer, molecular tests for actionable mutations such as EGFR, KRAS or ALK, which determine the eligibility for targeted therapies.
 
+Our goal is a system that receives the CT scan and the location of a nodule and returns, in a few minutes and without any invasive procedure: (1) a malignancy risk estimate with an uncertainty measure, (2) the predicted nodule attributes, (3) the most likely tumour subtype, (4) the probability that the tumour carries each actionable biomarker, and (5) a structured report that justifies these findings with visual explanations and citations from guidelines and literature. The system is a \emph{decision-support} tool: the final decision always remains with the radiologist.
 
+\subsection{Why an intelligent algorithm?}
 
-
-\chapter{State of the art/Related work}
-\label{chapter:stateOfArt}
-
-
-The theory of the methods utilised until now in order to solve the given problem.
-
-Answer the following questions for each piece of related work that addresses the same or a similar problem. 
+The problem cannot be solved with hand-written rules, for several reasons:
 \begin{itemize}
-	\item What is their problem and method? 
-	\item How is your problem and method different? 
-	\item Why is your problem and method better?
+	\item \textbf{High-dimensional 3D input} -- a single CT volume contains hundreds of slices of $512\times512$ voxels, while a nodule may occupy only a few millimetres;
+	\item \textbf{Subtle and non-linear patterns} -- radiomics studies have shown that CT images contain quantitative information about the tumour phenotype that is not visible to the human eye \cite{lambin2012radiomics,aerts2014radiomics}; such patterns must be learned from data;
+	\item \textbf{Inter-reader variability} -- radiologists frequently disagree on the malignancy and attributes of the same nodule; in LIDC-IDRI, only 34.7\% of the nodules $\geq 3$ mm were marked by all four readers \cite{armato2011lidc};
+	\item \textbf{Large and evolving body of knowledge} -- guidelines and literature change constantly, so the reasoning part requires retrieving up-to-date evidence rather than relying on fixed rules.
 \end{itemize}
 
-In order to cite a given work you can use a bib file (see the example) and the $\ $ \textit{cite} command:
-\cite{kennedy1}, \cite{Koh06}, \cite{Berlekamp82}, \cite{Storn95}, \cite{firefox}.
+\paragraph{Advantages.} Deep learning models can learn directly from the image without manual feature engineering, multi-task learning lets related tasks share information and act as regularisers for each other \cite{crawshaw2020mtl,zhang2022mtlsurvey}, and retrieval-augmented agents make the output traceable to explicit sources.
+
+\paragraph{Disadvantages.} Deep models need large labelled datasets, which are scarce for histology and mutations; they may be poorly calibrated and hard to interpret; and LLM-based components may hallucinate. These risks motivate the use of uncertainty estimates, visual explanations, mandatory evidence citations and a human-in-the-loop design.
+
+\subsection{Formal description}
+
+\paragraph{Input.}
+Let $V \in \mathbb{R}^{D\times H\times W}$ be a chest CT volume expressed in Hounsfield units and $c \in \mathbb{R}^3$ the centre of a nodule (given by an annotation or by a detector). After resampling to an isotropic resolution, a 3D patch centred on the nodule is extracted:
+\begin{equation}
+x = \mathrm{crop}(V, c) \in \mathbb{R}^{d\times d\times d},
+\end{equation}
+where $d$ is the patch size (e.g.\ $d = 64$ voxels at 1 mm). Optionally, the input includes clinical metadata $z$ (age, sex, smoking history).
+
+\paragraph{Outputs.}
+For each nodule the system predicts $\hat{y} = (\hat{y}^{mal}, \hat{y}^{attr}, \hat{y}^{sub}, \hat{y}^{bio})$, where:
+\begin{itemize}
+	\item $\hat{y}^{mal} \in [0,1]$ is the probability of malignancy (the radiologists' 1--5 malignancy ratings in LIDC-IDRI / LNDb are aggregated into a binary or ordinal target);
+	\item $\hat{y}^{attr} \in \mathbb{R}^{8}$ are the semantic attributes rated in LIDC-IDRI (subtlety, internal structure, calcification, sphericity, margin, lobulation, spiculation, texture);
+	\item $\hat{y}^{sub} \in \Delta^{K_s}$ is a probability distribution over the histological subtypes $\{$adenocarcinoma, squamous cell carcinoma, small cell carcinoma, large cell carcinoma$\}$;
+	\item $\hat{y}^{bio} \in [0,1]^{K_b}$ are the probabilities that the tumour carries each actionable biomarker, here $\{$EGFR, KRAS, ALK$\}$.
+\end{itemize}
+
+\paragraph{Learning problem.}
+The model $f_\theta = \{h_k \circ g_\phi\}_{k \in \mathcal{T}}$ consists of a shared encoder $g_\phi$ (a 3D CNN or a Vision Transformer) and one head $h_k$ per task $k \in \mathcal{T} = \{mal, attr, sub, bio\}$. Since no public dataset contains all labels for the same patients, each training sample $i$ only has a subset of labels, indicated by a mask $m_{ik} \in \{0,1\}$. The parameters are obtained by minimising the masked multi-task loss
+\begin{equation}
+\mathcal{L}(\theta) = \sum_{i=1}^{N} \sum_{k \in \mathcal{T}} \lambda_k \, m_{ik} \, \ell_k\big(h_k(g_\phi(x_i)),\, y_i^{k}\big),
+\label{eq:mtl}
+\end{equation}
+where $\ell_k$ is a task-specific loss (binary/categorical cross-entropy for classification, mean squared error for attribute regression) and $\lambda_k$ are task weights, either fixed or learned, e.g.\ through homoscedastic uncertainty \cite{kendall2018multitask}.
+
+\paragraph{Evidence retrieval and reasoning.}
+Let $\mathcal{C} = \{e_1, \dots, e_M\}$ be a corpus of text passages extracted from clinical guidelines and scientific articles. From the predictions, a query $q = \mathrm{query}(\hat{y})$ is built and a retriever returns the top-$k$ relevant passages $E = R(q, \mathcal{C}) \subset \mathcal{C}$. A language model then generates a report $r = \mathrm{LLM}(\hat{y}, u, E)$, in which every recommendation must cite at least one passage of $E$; $u$ denotes the uncertainty of the predictions.
+
+\paragraph{Multi-agent formulation.}
+The complete system is a set of agents $\mathcal{A} = \{a_{img}, a_{bio}, a_{lit}, a_{reason}, a_{rep}\}$, coordinated by an orchestrator. Each agent has access only to the tools it needs (imaging models, retriever, LLM). Given $(V, c, z)$, the system outputs the tuple
+\begin{equation}
+O = (\hat{y},\; u,\; S,\; E,\; r),
+\end{equation}
+where $S$ are saliency maps that explain the imaging predictions (e.g.\ obtained with Grad-CAM \cite{selvaraju2017gradcam} or from the attention weights). The output is a draft that the radiologist can accept, edit or reject.
+
+\paragraph{Evaluation.}
+The imaging tasks will be evaluated with AUC-ROC, accuracy, sensitivity, specificity and F1-score (classification), mean absolute error (attributes) and expected calibration error; the retrieval component with Recall@$k$ and the fraction of correctly supported citations; the full system with case studies reviewed against the guidelines. Computational cost (parameters, FLOPs, inference time) is also reported.
+
+\section{Data and label availability}
+\label{section:dataAvailability}
+
+The primary datasets suggested for the project are LIDC-IDRI and LNDb. An important observation is that they provide labels only for malignancy and nodule attributes, \emph{not} for histological subtypes or mutations. The subtype and biomarker tasks therefore require additional collections from The Cancer Imaging Archive (TCIA) \cite{clark2013tcia}, which is why the formulation in Eq.~\eqref{eq:mtl} uses masked losses. Table~\ref{tab:datasets} summarises the data.
+
+\begin{table}[htbp]
+\centering
+\caption{Datasets considered in the project and the labels they provide.}
+\label{tab:datasets}
+\footnotesize
+\begin{tabularx}{\textwidth}{l X c c c c}
+\toprule
+\textbf{Dataset} & \textbf{Content} & \textbf{Malign.} & \textbf{Attrib.} & \textbf{Subtype} & \textbf{Biomark.} \\
+\midrule
+LIDC-IDRI \cite{armato2011lidc} & 1018 thoracic CT scans; nodules $\geq 3$ mm outlined and rated by up to four radiologists (2669 such lesions) & \checkmark & \checkmark & -- & -- \\
+LNDb \cite{pedrosa2019lndb} & 294 CT scans from CHUSJ, Porto (Portugal); annotation protocol adapted from LIDC-IDRI, focus on inter-reader variability and Fleischner follow-up & \checkmark & \checkmark & -- & -- \\
+LUNA16 \cite{setio2017luna16} & Subset of LIDC-IDRI curated for nodule detection & -- & -- & -- & -- \\
+NSCLC-Radiogenomics \cite{bakr2018radiogenomic} & 211 NSCLC subjects with CT and PET/CT, tumour segmentations, gene mutation and expression data & -- & \checkmark & \checkmark & \checkmark \\
+Lung-PET-CT-Dx \cite{li2020lungpetctdx} & CT and PET/CT of lung cancer patients with histopathological diagnosis & -- & -- & \checkmark & -- \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\noindent The exact label coverage of each collection will be verified during the exploratory data analysis (Stage 2).
+
+\section{Graphical abstract}
+\label{section:graphicalAbstract}
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    box/.style={draw, rounded corners=3pt, align=center, text width=30mm, minimum height=17mm, font=\footnotesize},
+    io/.style={box, fill=blue!10},
+    agent/.style={box, fill=green!15},
+    kb/.style={box, fill=orange!20},
+    arr/.style={-{Stealth[length=2.2mm]}, thick}
+  ]
+  % top row
+  \node[io]    (ct)     at (0,0)      {\textbf{Input}\\ chest CT volume\\ + nodule location};
+  \node[agent] (img)    at (4.2,0)    {\textbf{Image Analysis Agent}\\ malignancy risk,\\ nodule attributes,\\ saliency maps};
+  \node[agent] (bio)    at (8.4,0)    {\textbf{Biomarker Agent}\\ virtual biopsy:\\ subtype,\\ EGFR / KRAS / ALK};
+  % bottom row
+  \node[io]    (out)    at (0,-3.2)   {\textbf{Output}\\ draft report for\\ radiologist review};
+  \node[agent] (rep)    at (4.2,-3.2) {\textbf{Report Agent}\\ structured report\\ with citations};
+  \node[agent] (reason) at (8.4,-3.2) {\textbf{Clinical Reasoning Agent}\\ combines predictions,\\ uncertainty, evidence};
+  \node[agent] (lit)    at (12.6,-3.2){\textbf{Literature Retrieval Agent}\\ RAG over guidelines\\ and articles};
+  \node[kb]    (kb)     at (12.6,0)   {\textbf{Knowledge base}\\ Fleischner, Lung-RADS,\\ clinical guidelines,\\ PubMed articles};
+  % orchestrator frame
+  \node[draw, dashed, rounded corners=6pt, inner sep=7pt, fit=(img)(bio)(rep)(reason),
+        label={[font=\footnotesize\bfseries]above:Orchestrator (multi-agent system)}] {};
+  % arrows
+  \draw[arr] (ct) -- (img);
+  \draw[arr] (img) -- (bio);
+  \draw[arr] (bio) -- (reason);
+  \draw[arr] (img) -- (reason);
+  \draw[arr] (kb) -- (lit);
+  \draw[arr] (lit) -- (reason);
+  \draw[arr] (reason) -- (rep);
+  \draw[arr] (rep) -- (out);
+  \draw[arr, dashed] (out.west) -- ++(-0.6,0) |- node[pos=0.25, left, font=\footnotesize, align=right]{radiologist\\ feedback} (ct.west);
+\end{tikzpicture}%
+}
+\caption{Graphical abstract of \emph{Mosaic of Evidence}: imaging agents produce the virtual biopsy, the retrieval agent collects evidence from guidelines and literature, and the reasoning and report agents combine them into a cited report that the radiologist validates.}
+\label{fig:graphicalAbstract}
+\end{figure}
 
 
+%=====================================================================
+\chapter{State of the art/Related work}
+\label{chapter:stateOfArt}
+%=====================================================================
 
+This chapter reviews the methods used so far for the problem and its sub-problems. For each group of related work we describe their problem and method, how our problem and method differ, and why our approach brings an improvement. A comparative summary is given in Table~\ref{tab:comparison}.
+
+\section{Literature review methodology}
+\label{section:reviewMethodology}
+
+The literature was collected following a systematic-review workflow supported by the MapwiseFox toolkit \cite{mapwisefox}:
+\begin{enumerate}
+	\item \textbf{Search.} Two queries were formulated in the MapwiseFox search language and translated automatically for IEEE Xplore, ScienceDirect, ACM Digital Library and SpringerLink. The first targets imaging methods (\emph{``lung nodule'' / ``pulmonary nodule'' / ``lung cancer''} combined with \emph{deep learning, convolutional, vision transformer, multi-task, radiomics, EGFR}); the second targets reasoning methods (\emph{lung cancer} combined with \emph{retrieval-augmented, large language model, LLM agent, multi-agent}). Only English publications from 2015--2026 were considered.
+	\item \textbf{De-duplication.} The exported BibTeX files were merged and de-duplicated with the \texttt{deduplicate} tool.
+	\item \textbf{Screening.} Titles and abstracts were screened in the MapwiseFox web interface using the following criteria. \emph{Inclusion}: (I1) uses CT imaging of lung nodules or lung cancer, or a clinical RAG / agent system; (I2) proposes or evaluates an AI method; (I3) reports a quantitative evaluation. \emph{Exclusion}: (E1) only chest X-ray or histopathology data; (E2) no quantitative evaluation; (E3) not written in English.
+	\item \textbf{Snowballing.} Backward and forward snowballing (one level) was applied to the key included studies with the \texttt{snowball} tool.
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+    pstep/.style={draw, rounded corners=3pt, fill=gray!10, text width=62mm, align=center, minimum height=9mm, font=\footnotesize},
+    arr/.style={-{Stealth[length=2mm]}, thick}
+  ]
+  \node[pstep] (s1) {Records identified through database search};
+  \node[pstep, below=5mm of s1] (s2) {Records after de-duplication};
+  \node[pstep, below=5mm of s2] (s3) {Records included after title/abstract screening};
+  \node[pstep, below=5mm of s3] (s4) {Additional records from snowballing};
+  \node[pstep, below=5mm of s4] (s5) {Studies included in the review};
+  \draw[arr] (s1) -- (s2);
+  \draw[arr] (s2) -- (s3);
+  \draw[arr] (s3) -- (s4);
+  \draw[arr] (s4) -- (s5);
+\end{tikzpicture}
+\caption{Flow of the literature selection process (PRISMA-style).}
+\label{fig:prisma}
+\end{figure}
+
+\section{Clinical guidelines and statistical risk models}
+\label{section:guidelines}
+
+In clinical practice, incidental nodules are managed with the Fleischner Society guidelines \cite{macmahon2017fleischner}, while screening findings are reported with Lung-RADS \cite{acr2022lungrads}; both recommend follow-up intervals mainly from the nodule size, type (solid, part-solid, ground-glass) and growth. The Brock (PanCan) model \cite{mcwilliams2013brock} estimates the probability of cancer with logistic regression over predictors such as age, sex, family history, emphysema, nodule size, upper-lobe location, part-solid type and spiculation; in the development cohort, cancer was found in 5.5\% of the persons with nodules.
+
+\emph{Difference and advantage of our approach.} These tools rely on a few hand-measured features and do not use the full image content, nor do they say anything about subtype or mutations. In our system they are not replaced but \emph{used as evidence}: the guidelines are part of the RAG knowledge base, so the recommendations of the report remain consistent with clinical practice.
+
+\section{Radiomics}
+\label{section:radiomics}
+
+Radiomics extracts large numbers of hand-crafted quantitative features (shape, intensity, texture) from medical images and relates them to clinical outcomes \cite{lambin2012radiomics}. Aerts et al.\ \cite{aerts2014radiomics} showed on more than 1000 patients with lung or head-and-neck cancer that a radiomic signature is prognostic and associated with the underlying gene-expression patterns, establishing the idea of a non-invasive ``virtual biopsy''.
+
+\emph{Difference.} Radiomic features are predefined and sensitive to segmentation and acquisition settings. We learn the representation end-to-end with deep networks, which can capture patterns that are not covered by predefined features, and we use the same representation for several clinical questions.
+
+\section{Deep learning for nodule malignancy and lung cancer risk}
+\label{section:dlMalignancy}
+
+Shen et al.\ introduced multi-scale CNNs \cite{shen2015multiscale} and multi-crop CNNs \cite{shen2017mccnn} for classifying LIDC-IDRI nodules as benign or malignant directly from image patches, removing the need for hand-crafted features. DeepLung \cite{zhu2018deeplung} uses 3D dual path networks for both nodule detection and classification, trained on LUNA16 and LIDC-IDRI. At a larger scale, Ardila et al.\ \cite{ardila2019endtoend} proposed an end-to-end 3D model that uses the current and prior CT volumes of a patient and reached an AUC of 94.4\% on 6716 National Lung Screening Trial cases; without prior imaging, the model outperformed six radiologists, with absolute reductions of 11\% in false positives and 5\% in false negatives. Sybil \cite{mikhael2023sybil} predicts the future lung cancer risk of a patient from a single low-dose CT, without clinical data or radiologist annotations.
+
+\emph{Difference.} These models answer a single question, the malignancy (or future cancer) risk, and output a score without a clinical justification. Our system uses such a classifier only as its first stage (baseline), extends it to subtype and biomarker prediction, and connects every prediction to visual explanations and guideline evidence.
+
+\section{Multi-task learning for lung nodule analysis}
+\label{section:mtl}
+
+Multi-task learning (MTL) trains a shared model on several related tasks so that they can share representations and regularise each other; the surveys of Crawshaw \cite{crawshaw2020mtl} and Zhang and Yang \cite{zhang2022mtlsurvey} review hard and soft parameter sharing, task weighting and optimisation strategies. A widely used weighting scheme learns the task weights from the homoscedastic uncertainty of each task \cite{kendall2018multitask}.
+
+In lung nodule analysis, Hussein et al.\ \cite{hussein2017risk} used a 3D CNN with multi-task learning to predict the malignancy together with the semantic attributes of LIDC-IDRI nodules. Wu et al.\ \cite{wu2018joint} jointly learned nodule segmentation, attribute and malignancy prediction. MTMR-Net \cite{liu2020mtmr} explicitly models the relation between attribute regression and benign/malignant classification and adds a Siamese margin ranking loss for ambiguous nodules; its outputs are intended to help radiologists interpret the diagnosis.
+
+\emph{Difference and advantage.} Existing multi-task models stay within the labels of LIDC-IDRI (malignancy and attributes). We extend the task set with histological subtype and actionable biomarkers, which come from \emph{different} datasets and patients. The masked loss of Eq.~\eqref{eq:mtl} makes it possible to train on these partially labelled sources, so that the morphological knowledge learned from thousands of annotated nodules can benefit the much smaller radiogenomic cohorts.
+
+\section{Virtual biopsy: subtype and biomarker prediction}
+\label{section:virtualBiopsy}
+
+Wang et al.\ \cite{wang2019egfr} trained an end-to-end deep model to predict the EGFR mutation status of lung adenocarcinoma from CT on 844 patients from two hospitals, obtaining an AUC of 0.85 in the primary cohort and 0.81 in an independent validation cohort. Mu et al.\ \cite{mu2020petct} derived an EGFR deep learning score from PET/CT that supports treatment decisions in non-small cell lung cancer. Pai et al.\ \cite{pai2024foundation} trained a foundation model for cancer imaging biomarkers through self-supervised learning on 11,467 radiographic lesions and showed that it outperforms supervised and other pre-trained models on downstream tasks, especially when the labelled training sets are very small. Public radiogenomic data are available in collections such as NSCLC-Radiogenomics \cite{bakr2018radiogenomic}.
+
+\emph{Difference.} These studies predict one biomarker in isolation, often on private cohorts. We predict several biomarkers jointly with the subtype and malignancy using public data, and, given the very limited size of the labelled cohorts, we will investigate pre-training and transfer from the larger nodule datasets, as suggested by \cite{pai2024foundation}.
+
+\section{Vision Transformers and deformable attention}
+\label{section:vit}
+
+The Vision Transformer (ViT) \cite{dosovitskiy2021vit} splits an image into patches and processes them with self-attention, capturing long-range dependencies that convolutions model only indirectly. In 3D medical imaging, UNETR \cite{hatamizadeh2022unetr} and Swin UNETR \cite{hatamizadeh2022swinunetr} use transformer encoders for volumetric segmentation. Deformable attention restricts each query to a small set of sampling locations learned from the data: Deformable DETR \cite{zhu2021deformabledetr} applies it to object detection, and the Deformable Attention Transformer \cite{xia2022dat} uses data-dependent key and value positions in a vision backbone, focusing on relevant regions at a reduced computational cost.
+
+\emph{Difference and advantage.} Lung nodules are small, irregular structures whose malignancy is often signalled by their boundary (spiculation, lobulation) and their relation to the surrounding tissue. Deformable attention can adapt its sampling points to these irregular shapes, while standard attention spends most of its computation on background. To our knowledge, deformable-attention transformers have not been studied for joint malignancy, subtype and biomarker prediction; we will compare them with the CNN baseline in terms of accuracy, explainability and computational cost.
+
+\section{Retrieval-Augmented Generation in medicine}
+\label{section:rag}
+
+Retrieval-Augmented Generation \cite{lewis2020rag} combines a parametric language model with a non-parametric memory: relevant documents are retrieved and given to the generator, which improves factuality and makes the knowledge easy to update. In medicine, the MedRAG toolkit and the MIRAGE benchmark \cite{xiong2024medrag} systematically compare corpora, retrievers and LLMs for medical question answering, and Almanac \cite{zakka2024almanac} grounds a clinical language model in curated medical resources to improve the factuality of its answers.
+
+\emph{Difference.} Medical RAG systems are usually evaluated on text-only questions. In our system the query is generated from the \emph{imaging predictions} of a specific patient, and the retrieved passages must justify concrete recommendations in a radiology report, which links image analysis to clinical knowledge.
+
+\section{LLM agents and multi-agent clinical decision support}
+\label{section:agents}
+
+ReAct \cite{yao2023react} interleaves reasoning traces with tool calls, a pattern that underlies most current LLM agents, and frameworks such as AutoGen \cite{wu2023autogen} allow several agents to cooperate through conversation. In medicine, MedAgents \cite{tang2024medagents} makes several LLM ``experts'' discuss a question before reaching a consensus, and MDAgents \cite{kim2024mdagents} automatically chooses a solo or group collaboration structure depending on the complexity of the case, achieving the best performance in seven out of ten medical benchmarks. Closest to our goal, Ferber et al.\ \cite{ferber2025agent} built an autonomous oncology agent based on GPT-4 that calls vision transformers on histopathology slides, MedSAM for radiological segmentation, and search tools such as OncoKB and PubMed; on 20 realistic patient cases it reached correct clinical conclusions in 91.0\% of the cases and cited relevant guidelines 75.5\% of the time, compared to 30.3\% decision accuracy for GPT-4 alone.
+
+\emph{Difference and advantage.} General medical multi-agent systems operate mostly on text, and the oncology agent of Ferber et al.\ derives its mutation predictions from histopathology, i.e.\ after a biopsy has been performed. Our system focuses on the step \emph{before} biopsy: its imaging agents are dedicated 3D CT models trained for the virtual biopsy, and the other agents ground their conclusions in retrieved guidelines and literature.
+
+\section{Comparative summary and positioning}
+\label{section:comparison}
+
+\begin{table}[htbp]
+\centering
+\caption{Comparison of representative related work with the proposed system (\checkmark\ = addressed, -- = not addressed).}
+\label{tab:comparison}
+\footnotesize
+\begin{tabularx}{\textwidth}{l X c c c c c}
+\toprule
+\textbf{Work} & \textbf{Method} & \textbf{Malign.} & \textbf{Multi-task} & \textbf{Biomark.} & \textbf{Evidence (RAG)} & \textbf{Agents} \\
+\midrule
+Brock model \cite{mcwilliams2013brock} & Logistic regression on clinical/nodule features & \checkmark & -- & -- & -- & -- \\
+Aerts et al.\ \cite{aerts2014radiomics} & Radiomic signature & -- & -- & -- & -- & -- \\
+Shen et al.\ \cite{shen2017mccnn} & Multi-crop CNN & \checkmark & -- & -- & -- & -- \\
+Ardila et al.\ \cite{ardila2019endtoend} & End-to-end 3D CNN, prior scans & \checkmark & -- & -- & -- & -- \\
+Hussein et al.\ \cite{hussein2017risk} & 3D CNN, multi-task & \checkmark & \checkmark & -- & -- & -- \\
+MTMR-Net \cite{liu2020mtmr} & Multi-task CNN, margin ranking loss & \checkmark & \checkmark & -- & -- & -- \\
+Wang et al.\ \cite{wang2019egfr} & Deep CNN on CT & -- & -- & EGFR & -- & -- \\
+Pai et al.\ \cite{pai2024foundation} & Self-supervised foundation model & -- & -- & \checkmark & -- & -- \\
+MedRAG \cite{xiong2024medrag} & RAG benchmark (text only) & -- & -- & -- & \checkmark & -- \\
+MDAgents \cite{kim2024mdagents} & Adaptive LLM collaboration & -- & -- & -- & -- & \checkmark \\
+Ferber et al.\ \cite{ferber2025agent} & GPT-4 agent + vision tools (histopathology) & -- & -- & \checkmark & \checkmark & \checkmark \\
+\midrule
+\textbf{Mosaic of Evidence (ours)} & Multi-task CNN/ViT + RAG + multi-agent & \checkmark & \checkmark & \checkmark & \checkmark & \checkmark \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Table~\ref{tab:comparison} shows that the existing work covers the parts of the problem separately. Imaging models predict malignancy, attributes or a single mutation without justifying their output with clinical evidence, while RAG and agent systems reason over text, or over histopathology obtained after an invasive biopsy. The gap addressed by this project is a single, traceable workflow that (i) performs a CT-based virtual biopsy through multi-task learning on partially labelled public data, (ii) investigates deformable-attention transformers for this task, and (iii) grounds the final recommendation in retrieved guidelines and literature through cooperating agents, keeping the radiologist in control of the decision.
+
+
+%=====================================================================
 \chapter{Investigated approach}
 \label{chapter:proposedApproach}
+%=====================================================================
+
+\textit{To be completed in Stage 2 (Seminar 4): description of the pipeline and first results.}
 
 \section{Proposed approach - methodology}
 \label{section:ProposedApproach}
-
-Describe your approach!
 
 \begin{itemize}
 	\item Exploratory data Analysis
@@ -235,145 +541,45 @@ Describe your approach!
 	\item Validation and comparisons
 \end{itemize}
 
-Describe in reasonable detail the algorithm you are using to address this problem. A psuedocode description of the algorithm you are using is frequently useful. Trace through a concrete example, showing how your algorithm processes this example. The example should be complex enough to illustrate all of the important aspects of the problem but simple enough to be easily understood. If possible, an intuitively meaningful example is better than one with meaningless symbols.
-
-
 \section{Numerical validation}
 \label{section:numericalValidaion}
-
-
-Explain the experimental methodology and the numerical results obtained with your approach and the state of art approache(s).
-
-Try to perform a comparison of several approaches.
-
-Statistical validation of the results.
-
 
 \subsection{Methodology}
 \label{section:methodology}
 
-\begin{itemize}
-	\item What are criteria you are using to evaluate your method? 
-	\item What specific hypotheses does your experiment test? Describe the experimental methodology that you used. 
-	\item What are the dependent and independent variables? 
-	\item What is the training/test data that was used, and why is it realistic or interesting? Exactly what performance data did you collect and how are you presenting and analyzing it? Comparisons to competing methods that address the same problem are particularly useful.
-\end{itemize}
-
 \subsection{Data}
 \label{section:data}
-
-Describe the used data.
 
 \subsection{Results}
 \label{section:results}
 
-Present the quantitative results of your experiments. Graphical data presentation such as graphs and histograms are frequently better than tables. What are the basic differences revealed in the data. Are they statistically significant?
-
 \section{Discussion}
 \label{section:discussion}
 
-\begin{itemize}
-	\item Is your hypothesis supported? 
-	\item What conclusions do the results support about the strengths and weaknesses of your method compared to other methods? 
-	\item How can the results be explained in terms of the underlying properties of the algorithm and/or the data. 
-\end{itemize}
+
+%=====================================================================
+\chapter{Governance aspects}
+\label{chapter:governance}
+%=====================================================================
+
+\textit{To be completed in the next stages: ethics, fairness, agency, architecture and accountability of the system.}
+
+\section{Ethics}
+\section{Fairness}
+\section{Agency}
+\section{Architecture}
+\section{Accountability}
 
 
-
-
+%=====================================================================
 \chapter{Conclusion and future work}
 \label{chapter:concl}
+%=====================================================================
 
-Try to emphasise the strengths and the weaknesses of your approach.
-What are the major shortcomings of your current method? For each shortcoming, propose additions or enhancements that would help overcome it. Add all four components of a SWOT analysis. 
-
-Briefly summarize the important results and conclusions presented in the paper. 
-
-\begin{itemize}
-	\item What are the most important points illustrated by your work? 
-	\item How will your results improve future research and applications in the area? 
-\end{itemize}
-
-
-\chapter{Latex examples}
-
-Item example: 
-
-\begin{itemize}
-	\item content of item1
- 	\item content of item2
- 	\item content of item3
-\end{itemize}
-
-
-
-Figure example 
-
-$\ldots$ (see Figure \ref{swarmsize})
-
-\begin{figure}[htbp]
-	\centerline{\includegraphics{Fig/FitEvol.eps}}  
-	\caption{The evolution of the swarm size during the GA generations. This results were obtained for the $f_2$ test function with 5 dimensions.}
-	\label{swarmsize}
-\end{figure}
-
-
-Table example: (see Table \ref{tab3PSO})
-
-
-\begin{table}[htbp]
-	\caption{The parameters of the PSO algorithm (the micro level algorithm) used to compute the fitness of a GA chromosome.}
-	\label{tab3PSO}
-		\begin{center}
-			\begin{tabular}{p{220pt}c}
-
-				\textbf{Parameter}& \textbf{Value} \\
-				\hline\hline
- 				Number of generations& 50 \\
- 				Number of function evaluations/generation& 10 \\
- 				Number of dimensions of the function to be optimized& 5 \\
- 				Learning factor $c_{1}$& 2 \\
- 				Learning factor $c_{2}$ & 1.8\\
- 				Inertia weight& 0.5 + $\frac{rand()}{2}$\\
-		
-			\end{tabular}
-		\end{center}
-\end{table}
-
-Algorithm example 
-
-$\ldots$ (see Algorithm \ref{NGalg}).
-
-
-\algsetup{indent=1em, linenosize=\footnotesize}
-
-\begin{algorithm}
-	\caption{SGA - Spin based Genetic AQlgorithm}
-	\label{NGalg}
-		\begin{algorithmic}
-
-
-			\STATE \textbf{BEGIN}
-  		\STATE @ Randomly create the initial GA population.
-  		\STATE @ Compute the fitness of each individual.
-  		\FOR{i=1 TO NoOfGenerations}
-  			\FOR{j=1 TO PopulationSize}
-  				\STATE p $\leftarrow$ RandomlySelectParticleFromGrid();
-  				\STATE n $\leftarrow$ RandomlySelectParticleFromNeighbors(p);
-  				\STATE @ Crossover(p, n, off);
-  				\STATE @ Compute energy $\Delta H$
-  				\IF {$\Delta H$ satisfy the Ising condition}
-  					\STATE @ Replace(p,off);
-  				\ENDIF
-  			\ENDFOR
-  		\ENDFOR
-  		\STATE \textbf{END}
-\end{algorithmic}
-\end{algorithm}
+\textit{To be completed in Stage 4 (Seminar 7), including the SWOT analysis.}
 
 
 \bibliographystyle{plain}
 \bibliography{BibAll}
 
 \end{document}
-
