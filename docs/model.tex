@@ -129,7 +129,7 @@ Lung cancer is the most frequently diagnosed cancer and the leading cause of can
 
 This project proposes \emph{Mosaic of Evidence}, a multi-agent decision-support system that acts as a junior radiology assistant. From a chest CT scan and a nodule location, the system (i) estimates the malignancy risk and the morphological attributes of the nodule, (ii) performs a \emph{virtual biopsy} by predicting the tumour subtype and actionable biomarkers with a multi-task deep model (CNN baseline, then Vision Transformers with deformable attention), (iii) retrieves supporting evidence from clinical guidelines and scientific articles through Retrieval-Augmented Generation (RAG), and (iv) combines all findings into a structured, cited report through a team of cooperating agents, keeping the radiologist in the loop.
 
-The experiments use the public LIDC-IDRI \cite{armato2011lidc} and LNDb \cite{pedrosa2019lndb} lung nodule databases, complemented by radiogenomic collections from The Cancer Imaging Archive \cite{bakr2018radiogenomic,li2020lungpetctdx} for the subtype and biomarker tasks. This first version of the report covers the problem definition and the review of related work; the experimental results will be added in the next stages.
+The experiments use the public LIDC-IDRI \cite{armato2011lidc} and LNDb \cite{pedrosa2019lndb} lung nodule databases, complemented by radiogenomic collections from The Cancer Imaging Archive \cite{bakr2018radiogenomic,li2020lungpetctdx} for the subtype and biomarker tasks. On 459 LIDC-IDRI nodules from 144 patients, a compact 3D CNN reaches a test AUC of 0.922 (95\% CI 0.830--0.982) for malignancy, outperforming a radiomics-style Random Forest (0.839) and a 3D ResNet-10 (0.844); a first multi-task experiment shows that the subtype and biomarker heads require a cleaner radiogenomic cohort, which is being re-extracted.
 
 The graphical abstract of the project is shown in Figure~\ref{fig:graphicalAbstract}.
 \end{abstract}
@@ -352,7 +352,7 @@ Lung-PET-CT-Dx \cite{li2020lungpetctdx} & CT and PET/CT of lung cancer patients 
 \end{tabularx}
 \end{table}
 
-\noindent The exact label coverage of each collection will be verified during the exploratory data analysis (Stage 2).
+\noindent The labels actually available after preprocessing are reported in Section~\ref{section:data}.
 
 \section{Graphical abstract}
 \label{section:graphicalAbstract}
@@ -530,16 +530,62 @@ Table~\ref{tab:comparison} shows that the existing work covers the parts of the 
 \label{chapter:proposedApproach}
 %=====================================================================
 
-\textit{To be completed in Stage 2 (Seminar 4): description of the pipeline and first results.}
+This chapter describes the first iteration of the imaging part of the system (Stage 2): the data pipeline, the exploratory analysis of the data and the first models for nodule malignancy, together with a first multi-task experiment that implements Eq.~\eqref{eq:mtl}. The agents, the RAG component and the transformer-based models are the subject of the next stages.
 
 \section{Proposed approach - methodology}
 \label{section:ProposedApproach}
 
+\subsection{Pipeline}
+
+The pipeline is shown in Figure~\ref{fig:pipeline}. All CT series and segmentations are downloaded from the NCI Imaging Data Commons \cite{fedorov2021idc}, which hosts the TCIA collections \cite{clark2013tcia}, and processed on Google Colab.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    box/.style={draw, rounded corners=3pt, align=center, text width=34mm, minimum height=20mm, font=\footnotesize},
+    data/.style={box, fill=blue!10},
+    proc/.style={box, fill=green!15},
+    model/.style={box, fill=orange!20},
+    arr/.style={-{Stealth[length=2.2mm]}, thick}
+  ]
+  % top row: left to right
+  \node[data]  (src)   at (0,0)     {\textbf{Data (IDC)}\\ LIDC-IDRI: CT + XML\\ NSCLC-Radiogenomics:\\ CT + SEG + clinical};
+  \node[proc]  (pre)   at (4.4,0)   {\textbf{Preprocessing}\\ resampling to 1 mm\\ lung window\\ $[-1000, 400]$ HU $\rightarrow [0,1]$};
+  \node[proc]  (crop)  at (8.8,0)   {\textbf{Patch extraction}\\ $64^3$ voxels around the\\ nodule / tumour centre};
+  \node[proc]  (lab)   at (13.2,0)  {\textbf{Labels and masks}\\ median malignancy\\ 8 attributes, subtype\\ EGFR / KRAS / ALK};
+  % bottom row: right to left
+  \node[proc]  (qc)    at (13.2,-3.3) {\textbf{EDA and QC}\\ label distribution\\ reader agreement\\ patch inspection};
+  \node[proc]  (split) at (8.8,-3.3)  {\textbf{Patient-level split}\\ train / val / test\\ 64 / 16 / 20\%};
+  \node[model] (mod)   at (4.4,-3.3)  {\textbf{Models}\\ features + RF\\ small 3D CNN, ResNet-10\\ multi-task ResNet-10};
+  \node[data]  (eval)  at (0,-3.3)    {\textbf{Evaluation}\\ AUC (95\% CI), sens., spec.\\ F1, ECE, complexity\\ Grad-CAM};
+  \draw[arr] (src) -- (pre);
+  \draw[arr] (pre) -- (crop);
+  \draw[arr] (crop) -- (lab);
+  \draw[arr] (lab) -- (qc);
+  \draw[arr] (qc) -- (split);
+  \draw[arr] (split) -- (mod);
+  \draw[arr] (mod) -- (eval);
+\end{tikzpicture}%
+}
+\caption{Stage 2 pipeline, from the public data to the evaluated models.}
+\label{fig:pipeline}
+\end{figure}
+
+\paragraph{Preprocessing and patches.} Each CT volume is resampled to an isotropic resolution of 1~mm, clipped to the lung window $[-1000, 400]$~HU and scaled to $[0, 1]$. For LIDC-IDRI, the annotations of the different radiologists are grouped into nodules with the \texttt{pylidc} library and the patch is centred on the centre of the 50\% consensus mask. For NSCLC-Radiogenomics, it is centred on the centroid of the tumour segmentation. Every patch has $64 \times 64 \times 64$ voxels (a 64~mm cube), which corresponds to $x = \mathrm{crop}(V, c)$ in Section~\ref{section:problemDefinition}.
+
+\paragraph{Labels.} The binary malignancy label of a LIDC nodule is obtained from the \emph{median} rating of the radiologists who annotated it: a median below 3 is benign, above 3 is malignant, and a median of exactly 3 (indeterminate) is excluded from the malignancy task but still used for the attributes. The 8 semantic attributes are averaged over the readers. For NSCLC-Radiogenomics, the histology (adenocarcinoma, squamous cell carcinoma, other / NOS) and the EGFR, KRAS and ALK status come from the clinical data of the collection; missing or unknown values are encoded as missing labels ($m_{ik} = 0$). NSCLC tumours are all malignant, so they receive no malignancy label, which prevents the model from using the dataset of origin as a shortcut.
+
+\subsection{Models}
+
 \begin{itemize}
-	\item Exploratory data Analysis
-	\item Training and testing the model
-	\item Validation and comparisons
+	\item \textbf{Features + Random Forest} (classical baseline, inspired by radiomics \cite{lambin2012radiomics}): 17 first-order features (mean, standard deviation, 10th / 50th / 90th percentiles, fraction of voxels denser than $-400$~HU, skewness and kurtosis inside spheres of 8 and 16~mm around the centre, and the mean gradient magnitude), classified by a Random Forest with 500 trees and balanced class weights.
+	\item \textbf{Small 3D CNN}: four blocks of two $3\times3\times3$ convolutions with batch normalisation and ReLU, followed by max pooling (16--32--64--128 channels), global average pooling, dropout 0.3 and a linear output (0.88~M parameters).
+	\item \textbf{ResNet-10 3D}: the 3D residual network of the MONAI library \cite{cardoso2022monai}, trained from scratch (14.36~M parameters).
+	\item \textbf{Multi-task ResNet-10 3D}: a shared ResNet-10 encoder (512-dimensional features) with four heads for malignancy, the 8 attributes, the subtype and the three biomarkers. It minimises the masked loss of Eq.~\eqref{eq:mtl}: binary cross-entropy for malignancy and biomarkers, smooth $L_1$ for the attributes (each scaled to $[0,1]$ with its own range) and cross-entropy for the subtype, each averaged only over the samples that have the corresponding label. The task weights $\lambda_k$ are learned through homoscedastic uncertainty \cite{kendall2018multitask}.
 \end{itemize}
+
+\paragraph{Training.} The CNNs are trained on random $48^3$ crops of the patches (translation augmentation), with random flips along the three axes, random $90^\circ$ rotations in the axial plane and a small intensity jitter; the evaluation uses the central $48^3$ crop. All CNNs use AdamW (learning rate $3\cdot10^{-4}$, weight decay $10^{-4}$), a cosine learning-rate schedule, batches of 16, mixed precision, at most 60 epochs and early stopping when the validation AUC does not improve for 15 epochs. The class imbalance is compensated with positive-class weights (and class weights for the subtype) computed on the training set. The decision threshold of every model is chosen on the validation set with Youden's $J$ statistic and then applied unchanged to the test set.
 
 \section{Numerical validation}
 \label{section:numericalValidaion}
@@ -547,14 +593,131 @@ Table~\ref{tab:comparison} shows that the existing work covers the parts of the 
 \subsection{Methodology}
 \label{section:methodology}
 
+The LIDC nodules with a malignancy label are split at the \emph{patient} level, stratified by label (StratifiedGroupKFold): all nodules of a patient belong to the same subset, so the test set contains only unseen patients. The malignancy models are compared on the same test set with the AUC and its 95\% confidence interval (1000 bootstrap resamples), accuracy, sensitivity, specificity, F1-score, the Brier score and the expected calibration error (ECE, 10 bins). The complexity is reported as the number of parameters, the multiply-accumulate operations (GMACs) for one $48^3$ patch, the inference time per patch (batch size 1, NVIDIA T4 GPU; the Random Forest runs on the CPU) and the training time. Grad-CAM \cite{selvaraju2017gradcam} maps are computed for the best CNN. In the multi-task model, the attribute head is evaluated with the mean absolute error (MAE) in the original rating scale, the subtype head with the balanced accuracy and the macro-F1 (the plain accuracy is misleading with 4 times more adenocarcinomas than squamous carcinomas), and the biomarker heads with the AUC.
+
 \subsection{Data}
 \label{section:data}
+
+\paragraph{LIDC-IDRI.} The current subset contains 459 nodules from 144 patients (LIDC-IDRI-0001 to 0150; median 2 nodules per patient, maximum 15). Of the nodules, 185 are benign, 123 malignant and 151 indeterminate according to the median rating (Figure~\ref{fig:edaMalignancy}). The data confirm the inter-reader variability discussed in Chapter~\ref{section:scientificProblem}: 353 nodules were rated by at least two radiologists, and for 85.3\% of them the readers gave different malignancy ratings, with a difference of at least 2 points for 43.6\%. The attributes most associated with malignancy are spiculation and lobulation (Spearman $\rho = 0.55$ and $0.53$), followed by subtlety ($0.42$) and calcification ($0.40$; in LIDC, the higher codes correspond to absent calcification), while a sharp margin is associated with benign nodules ($\rho = -0.27$, Figure~\ref{fig:edaAttributes}). The slice spacing varies between 0.5 and 3.0~mm (median 2.5~mm) and the in-plane resolution between 0.51 and 0.98~mm, which motivates the isotropic resampling. Visual inspection shows well-centred nodules (Figure~\ref{fig:edaPatches}).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{Fig/s2/eda_malignancy.pdf}
+\caption{LIDC-IDRI malignancy labels: distribution of the median rating (left) and inter-reader variability, i.e.\ the standard deviation of the ratings of the same nodule (right).}
+\label{fig:edaMalignancy}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.6\textwidth]{Fig/s2/eda_attribute_correlation.pdf}
+\caption{Spearman correlation between the semantic attributes and the median malignancy rating (LIDC-IDRI).}
+\label{fig:edaAttributes}
+\end{figure}
+
+\paragraph{NSCLC-Radiogenomics.} Patches were extracted for 198 patients (160 R01 and 38 AMC), with histology for all of them (160 adenocarcinomas, 34 squamous cell carcinomas, 4 NOS) and EGFR, KRAS and ALK status for 161, 160 and 150 patients (39, 36 and only 2 positives). The quality control revealed that this first extraction is not reliable: 17 patches were truncated at the volume border, 47 come from scans with an implausible geometry (in-plane spacing above 1.5~mm, typical of the low-dose CT of a PET/CT, or slice spacing below 0.5~mm, i.e.\ slices of different series mixed together), 30 patches have constant intensity, and many of the remaining ones do not show the tumour (Figure~\ref{fig:edaPatches}, last row). The cause is that the CT series was chosen as the largest series of the patient instead of the series referenced by the segmentation. The extraction has therefore been rewritten (only tumour segments are kept, the CT is the one referenced by the segmentation and the centroid is computed in physical coordinates) and will be re-run before Stage 3. In the experiments below, the truncated and implausible-geometry patches are excluded, leaving 134 NSCLC patients for the multi-task model.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{Fig/s2/eda_patch_examples.pdf}
+\caption{Central axial slice of random patches. LIDC-IDRI nodules (first two rows) are centred; the first NSCLC-Radiogenomics extraction (last row) contains empty patches and patches that miss the tumour.}
+\label{fig:edaPatches}
+\end{figure}
+
+\paragraph{Split.} Table~\ref{tab:split} shows the patient-level split of the 308 LIDC nodules with a malignancy label. The test set (66 nodules from 27 patients) is small, which is reflected in the width of the confidence intervals.
+
+\begin{table}[htbp]
+\centering
+\caption{Patient-level split of the LIDC-IDRI nodules with a malignancy label.}
+\label{tab:split}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Subset} & \textbf{Patients} & \textbf{Nodules} & \textbf{Malignant} \\
+\midrule
+Train      & 80 & 200 & 80 (40.0\%) \\
+Validation & 18 & 42  & 13 (31.0\%) \\
+Test       & 27 & 66  & 30 (45.5\%) \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \subsection{Results}
 \label{section:results}
 
+Table~\ref{tab:resultsS2} summarises the malignancy results on the test set and Figure~\ref{fig:rocCalibration} shows the ROC curves and the reliability diagram. The training curves are given in Figure~\ref{fig:trainingCurves}.
+
+\begin{table}[htbp]
+\centering
+\caption{Malignancy classification on the LIDC-IDRI test set (66 nodules, 27 patients). Inference time per patch: T4 GPU for the CNNs, CPU for the Random Forest.}
+\label{tab:resultsS2}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccccccccc}
+\toprule
+\textbf{Model} & \textbf{AUC [95\% CI]} & \textbf{Acc.} & \textbf{Sens.} & \textbf{Spec.} & \textbf{F1} & \textbf{ECE} & \textbf{Params} & \textbf{GMACs} & \textbf{ms} \\
+\midrule
+Features + RF        & 0.839 [0.728, 0.927] & 0.758 & 0.633 & 0.861 & 0.704 & 0.095 & --     & --   & 1.8 \\
+Small 3D CNN         & \textbf{0.922} [0.830, 0.982] & \textbf{0.803} & 0.700 & 0.889 & \textbf{0.764} & 0.138 & 0.88M  & 1.83 & 2.6 \\
+ResNet-10 3D         & 0.844 [0.734, 0.928] & 0.788 & \textbf{0.733} & 0.833 & 0.759 & \textbf{0.064} & 14.36M & 7.56 & 8.0 \\
+Multi-task ResNet-10 & 0.755 [0.609, 0.874] & 0.773 & 0.567 & \textbf{0.944} & 0.694 & 0.220 & 14.36M & 7.56 & 8.1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{Fig/s2/test_roc_calibration.pdf}
+\caption{ROC curves (left) and reliability diagram (right) of the malignancy models on the test set.}
+\label{fig:rocCalibration}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{Fig/s2/training_curves.pdf}
+\caption{Training and validation loss (left) and validation AUC (right). The single-task CNNs stop early (epochs 38 and 28); the multi-task model is still improving after 60 epochs.}
+\label{fig:trainingCurves}
+\end{figure}
+
+The small 3D CNN obtains the best AUC (0.922) with the lowest cost among the CNNs: 0.88~M parameters, 1.83 GMACs and 2.6~ms per patch, and it was trained in 44~s. The ResNet-10 has 16 times more parameters, reaches its best validation AUC after 13 epochs and does not improve over the Random Forest on the test set (0.844 vs.\ 0.839), although it is the best calibrated model (ECE 0.064).
+
+Table~\ref{tab:auxS2} reports the auxiliary heads of the multi-task model on its test split. The attributes are predicted with a mean absolute error of 0.59 rating points, while the subtype and biomarker heads perform at or near chance level.
+
+\begin{table}[htbp]
+\centering
+\caption{Auxiliary heads of the multi-task model on the multi-task test split.}
+\label{tab:auxS2}
+\footnotesize
+\begin{tabular}{llcc}
+\toprule
+\textbf{Task} & \textbf{Metric} & \textbf{Value} & \textbf{Test samples} \\
+\midrule
+8 semantic attributes & MAE (rating scale)            & 0.592 & 102 nodules \\
+Subtype (3 classes)   & balanced accuracy / macro-F1   & 0.402 / 0.251 & 27 (23 adeno, 4 squamous) \\
+EGFR                  & AUC [95\% CI]                  & 0.678 [0.409, 0.906] & 4 pos. / 19 neg. \\
+KRAS                  & AUC [95\% CI]                  & 0.428 [0.125, 0.759] & 6 pos. / 15 neg. \\
+ALK                   & AUC                            & not interpretable & 1 pos. / 20 neg. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Figure~\ref{fig:gradcam} shows Grad-CAM maps of the small 3D CNN. For correctly detected malignant nodules the evidence is concentrated on the nodule, while for the benign predictions it lies on the surrounding parenchyma and the chest wall. The false positives include a large mass and a nodule close to vessels, where the evidence is spread over the neighbouring structures.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{Fig/s2/gradcam_examples.pdf}
+\caption{Grad-CAM maps of the small 3D CNN on test nodules (central axial slice), computed for the predicted class.}
+\label{fig:gradcam}
+\end{figure}
+
 \section{Discussion}
 \label{section:discussion}
+
+\paragraph{Malignancy.} The first results confirm that the malignancy of LIDC nodules can be learned directly from the image: the small 3D CNN reaches an AUC of 0.922 on unseen patients. With only 200 training nodules, the compact network generalises better than the ResNet-10, whose additional capacity leads to overfitting (best validation AUC after 13 epochs). The Random Forest on 17 intensity features already reaches 0.839, showing that much of the signal is related to the size and density of the nodule. The confidence intervals overlap, so these differences must be confirmed on a larger test set.
+
+\paragraph{Multi-task learning.} In this first experiment, the multi-task model is worse than the single-task models for malignancy (AUC 0.755), and its subtype and biomarker heads do not learn useful patterns. We attribute this mainly to the data: even after filtering, the NSCLC patches of the first extraction often do not show the tumour, so these heads receive noisy supervision that harms the shared encoder (negative transfer). In addition, the model was still improving after 60 epochs, and the NSCLC test split (27 patients, a single ALK-positive case) is too small for reliable estimates. These results do not invalidate the multi-task approach, but show that it requires the corrected radiogenomic data.
+
+\paragraph{Limitations.} The malignancy labels are radiologists' opinions rather than pathological diagnoses; only 144 of the 1010 LIDC-IDRI patients have been processed so far; the evaluation uses a single split with a small test set; and the subtype task currently has three classes instead of the four planned ones (small cell and large cell carcinoma require Lung-PET-CT-Dx).
+
+\paragraph{Next steps.} (1) Process more LIDC-IDRI patients and use cross-validation; (2) re-run the corrected NSCLC-Radiogenomics extraction and add Lung-PET-CT-Dx for the subtype task; (3) repeat the multi-task experiment with clean data and a longer schedule; (4) evaluate the malignancy models on pathology-confirmed nodules (e.g.\ the LIDC-IDRI diagnosis subset); (5) investigate Vision Transformers and deformable attention, and start the RAG and agent components (Stage 3).
 
 
 %=====================================================================
