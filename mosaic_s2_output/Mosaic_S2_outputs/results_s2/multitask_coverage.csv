@@ -1,0 +1,7 @@
+split,dataset,mask_mal,mask_attr,mask_sub,mask_egfr_mut,mask_kras_mut,mask_alk_mut
+test,LIDC-IDRI,66,102,0,0,0,0
+test,NSCLC-Radiogenomics,0,0,27,23,21,21
+train,LIDC-IDRI,200,295,0,0,0,0
+train,NSCLC-Radiogenomics,0,0,85,63,64,59
+val,LIDC-IDRI,42,62,0,0,0,0
+val,NSCLC-Radiogenomics,0,0,22,17,18,17

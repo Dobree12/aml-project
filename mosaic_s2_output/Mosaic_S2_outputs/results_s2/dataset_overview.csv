@@ -1,0 +1,3 @@
+dataset,patients,patches,mask_mal,mask_attr,mask_sub,mask_egfr_mut,mask_kras_mut,mask_alk_mut
+LIDC-IDRI,144,459,308,459,0,0,0,0
+NSCLC-Radiogenomics,181,181,0,0,181,145,144,137
