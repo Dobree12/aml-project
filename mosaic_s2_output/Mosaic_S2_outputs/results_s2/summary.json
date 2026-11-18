@@ -1,0 +1,32 @@
+{
+  "lidc_patients": 144,
+  "lidc_nodules": 459,
+  "labels": {
+    "benign": 185,
+    "indeterminate": 151,
+    "malignant": 123
+  },
+  "split": [
+    {
+      "split": "test",
+      "patients": 27,
+      "nodules": 66,
+      "malignant": 30.0,
+      "malignant_%": 45.5
+    },
+    {
+      "split": "train",
+      "patients": 80,
+      "nodules": 200,
+      "malignant": 80.0,
+      "malignant_%": 40.0
+    },
+    {
+      "split": "val",
+      "patients": 18,
+      "nodules": 42,
+      "malignant": 13.0,
+      "malignant_%": 31.0
+    }
+  ]
+}

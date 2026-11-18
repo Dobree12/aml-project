@@ -1,0 +1,55 @@
+{
+  "attributes_MAE": {
+    "subtlety": 0.7919999957084656,
+    "internalStructure": 0.04600000008940697,
+    "calcification": 0.3709999918937683,
+    "sphericity": 0.6069999933242798,
+    "margin": 0.8709999918937683,
+    "lobulation": 0.6650000214576721,
+    "spiculation": 0.609000027179718,
+    "texture": 0.7730000019073486
+  },
+  "attributes_MAE_mean": 0.5918864607810974,
+  "attributes_n": 102,
+  "subtype_n": 27,
+  "subtype_balanced_accuracy": 0.40217391304347827,
+  "subtype_macro_F1": 0.2507936507936508,
+  "subtype_confusion": [
+    [
+      7,
+      8,
+      8
+    ],
+    [
+      0,
+      2,
+      2
+    ],
+    [
+      0,
+      0,
+      0
+    ]
+  ],
+  "EGFR": {
+    "n_pos": 4,
+    "n_neg": 19,
+    "AUC": 0.6776315789473685,
+    "AUC_CI_low": 0.40909090909090906,
+    "AUC_CI_high": 0.9056277056277053
+  },
+  "KRAS": {
+    "n_pos": 6,
+    "n_neg": 15,
+    "AUC": 0.4277777777777778,
+    "AUC_CI_low": 0.125,
+    "AUC_CI_high": 0.7592859686609686
+  },
+  "ALK": {
+    "n_pos": 1,
+    "n_neg": 20,
+    "AUC": 0.65,
+    "AUC_CI_low": 0.4300986842105263,
+    "AUC_CI_high": 0.85
+  }
+}

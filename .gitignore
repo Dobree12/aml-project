@@ -9,3 +9,12 @@
 *.loa
 *.synctex.gz
 lit/dedupe/
+
+# trained model weights (large, kept on Drive)
+*.pt
+
+# local Claude Code notes, not part of the project
+CLAUDE.md
+
+# original course template archive
+docs.zip
