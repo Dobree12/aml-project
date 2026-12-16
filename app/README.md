@@ -62,7 +62,12 @@ radiologists' own attributes (not an image model) and the report says so on ever
    labels in `Mosaic_S3_outputs`. The notebook also compares single-task and multi-task versions of the same ResNet-10,
    MLP / multi-scale heads, a cross-stitch network and MedicalNet pre-training; one of them can also be run alone,
    e.g. `python -m mosaic.imaging.train --arch "ResNet-10 3D" --multitask --tasks attr --data-dir <patches>`.
-2. `python -m mosaic run <case> --predictions data/predictions_s3.csv`
+   With the `results_s3` folders of both label rules,
+   `python -m mosaic.imaging.label_check --pessimistic <dir> --stage2 <dir>` compares the two runs on the nodules
+   whose label does not depend on the rule (the results of both runs are in `mosaic_s3_output/`).
+2. `python -m mosaic run <case> --predictions data/predictions_s3.csv`. With the shipped Stage 3 cards (pessimistic
+   labels) no head reaches the reliability policy, so the agents give the "indeterminate" risk band and the guideline
+   recommendations; this is the intended behaviour for an unvalidated model.
 
 Or run the networks locally (needs `torch`, `monai` and the patch files; set `MOSAIC_DATA_DIR` to the folder with
 `LIDC_patches/` and `NSCLC_patches*/`):

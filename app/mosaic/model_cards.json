@@ -2,58 +2,58 @@
   "heads": {
     "malignancy": {
       "task": "malignancy",
-      "model": "Small 3D CNN (Stage 2)",
+      "model": "ResNet-10 3D (Stage 3 CV)",
       "metric": "AUC",
-      "value": 0.922,
-      "ci_low": 0.830,
-      "ci_high": 0.982,
-      "n_test": 66,
-      "n_pos": 30,
-      "source": "Stage 2 report, Table 4.2 (LIDC-IDRI test set, 27 patients)"
+      "value": 0.6288814361807062,
+      "ci_low": 0.5781782542123622,
+      "ci_high": 0.6803404486713359,
+      "n_test": 459,
+      "n_pos": 274,
+      "source": "Stage 3, 5-fold patient-level CV (pooled out-of-fold predictions)"
     },
     "subtype": {
       "task": "subtype",
-      "model": "Multi-task ResNet-10 3D (Stage 2)",
+      "model": "Multi-task ResNet-10 3D, multi-scale heads (Stage 3 CV)",
       "metric": "balanced_accuracy",
-      "value": 0.402,
+      "value": 0.3757575757575758,
       "ci_low": null,
       "ci_high": null,
-      "n_test": 27,
+      "n_test": 134,
       "n_pos": null,
-      "source": "results_s2/multitask_aux_metrics.json"
+      "source": "Stage 3, 5-fold patient-level CV (pooled out-of-fold predictions)"
     },
     "EGFR": {
       "task": "EGFR",
-      "model": "Multi-task ResNet-10 3D (Stage 2)",
+      "model": "Multi-task ResNet-10 3D, multi-scale heads (Stage 3 CV)",
       "metric": "AUC",
-      "value": 0.678,
-      "ci_low": 0.409,
-      "ci_high": 0.906,
-      "n_test": 23,
-      "n_pos": 4,
-      "source": "results_s2/multitask_aux_metrics.json"
+      "value": 0.6292237442922375,
+      "ci_low": 0.5186884917964134,
+      "ci_high": 0.731775618659947,
+      "n_test": 103,
+      "n_pos": 30,
+      "source": "Stage 3, 5-fold patient-level CV (pooled out-of-fold predictions)"
     },
     "KRAS": {
       "task": "KRAS",
-      "model": "Multi-task ResNet-10 3D (Stage 2)",
+      "model": "Multi-task ResNet-10 3D, multi-scale heads (Stage 3 CV)",
       "metric": "AUC",
-      "value": 0.428,
-      "ci_low": 0.125,
-      "ci_high": 0.759,
-      "n_test": 21,
-      "n_pos": 6,
-      "source": "results_s2/multitask_aux_metrics.json"
+      "value": 0.43253012048192774,
+      "ci_low": 0.281205281986532,
+      "ci_high": 0.5881139369146855,
+      "n_test": 103,
+      "n_pos": 20,
+      "source": "Stage 3, 5-fold patient-level CV (pooled out-of-fold predictions)"
     },
     "ALK": {
       "task": "ALK",
-      "model": "Multi-task ResNet-10 3D (Stage 2)",
+      "model": "Multi-task ResNet-10 3D, multi-scale heads (Stage 3 CV)",
       "metric": "AUC",
-      "value": 0.650,
-      "ci_low": 0.430,
-      "ci_high": 0.850,
-      "n_test": 21,
-      "n_pos": 1,
-      "source": "results_s2/multitask_aux_metrics.json"
+      "value": 0.5263157894736843,
+      "ci_low": 0.27765704584040746,
+      "ci_high": 0.78125,
+      "n_test": 97,
+      "n_pos": 2,
+      "source": "Stage 3, 5-fold patient-level CV (pooled out-of-fold predictions)"
     }
   }
 }

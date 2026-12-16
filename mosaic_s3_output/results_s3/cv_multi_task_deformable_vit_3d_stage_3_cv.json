@@ -1,0 +1,132 @@
+{
+  "model_name": "Multi-task Deformable ViT 3D (Stage 3 CV)",
+  "arch": "Deformable ViT 3D",
+  "multitask": true,
+  "tasks": [
+    "mal",
+    "attr",
+    "sub",
+    "bio"
+  ],
+  "label_rule": "pessimistic",
+  "config": {
+    "epochs": 60,
+    "batch_size": 16,
+    "lr": 0.0001,
+    "weight_decay": 0.05,
+    "warmup_epochs": 5,
+    "patience": 15,
+    "folds": 5,
+    "seed": 42,
+    "mc_samples": 20,
+    "n_bootstrap": 1000,
+    "num_workers": 2,
+    "amp": true
+  },
+  "n_cases": 593,
+  "n_patients": 278,
+  "n_ensemble_only": 0,
+  "fold_thresholds": [
+    0.4534030556678772,
+    0.5361944437026978,
+    0.6483821272850037,
+    0.5628024935722351,
+    0.5446884632110596
+  ],
+  "train_time_s": [
+    67.74585199356079,
+    51.900655031204224,
+    38.222646951675415,
+    40.75893568992615,
+    42.772738456726074
+  ],
+  "malignancy": {
+    "AUC": 0.4744328269875715,
+    "AUC_CI_low": 0.42003969088470894,
+    "AUC_CI_high": 0.5305937790691311,
+    "accuracy": 0.5708061002178649,
+    "sensitivity": 0.7372262773722628,
+    "specificity": 0.32432432432432434,
+    "F1": 0.6722129783693843,
+    "Brier": 0.2516406174469107,
+    "ECE": 0.09206617651162322,
+    "threshold": 0.5518482650806701,
+    "TP": 202,
+    "FP": 125,
+    "TN": 60,
+    "FN": 72,
+    "n": 459,
+    "fold_AUC": [
+      0.4603174603174603,
+      0.5300653594771242,
+      0.5360623781676414,
+      0.6395502645502645,
+      0.49536178107606677
+    ],
+    "fold_AUC_mean": 0.5322714487177115,
+    "fold_AUC_std": 0.060112698016952744,
+    "uncertainty_mean": 0.061619557440280914,
+    "uncertainty_wrong_vs_right": [
+      0.06090807169675827,
+      0.062154535204172134
+    ]
+  },
+  "aux": {
+    "subtype_balanced_accuracy": 0.5303030303030303,
+    "subtype_n": 134,
+    "subtype_confusion": [
+      [
+        50,
+        50,
+        10
+      ],
+      [
+        6,
+        14,
+        2
+      ],
+      [
+        0,
+        1,
+        1
+      ]
+    ],
+    "EGFR": {
+      "n_pos": 30,
+      "n_neg": 73,
+      "AUC": 0.49817351598173515,
+      "AUC_CI_low": 0.351426970203286,
+      "AUC_CI_high": 0.6250186487638534
+    },
+    "KRAS": {
+      "n_pos": 20,
+      "n_neg": 83,
+      "AUC": 0.4265060240963855,
+      "AUC_CI_low": 0.29969908140639856,
+      "AUC_CI_high": 0.5632232284531135
+    },
+    "ALK": {
+      "n_pos": 2,
+      "n_neg": 95,
+      "AUC": 0.6526315789473683,
+      "AUC_CI_low": 0.48958333333333337,
+      "AUC_CI_high": 0.8105263157894737
+    },
+    "attribute_MAE": {
+      "subtlety": 0.9454384714429935,
+      "internalStructure": 0.8884266516222153,
+      "calcification": 1.349664576502061,
+      "sphericity": 0.7900765945016255,
+      "margin": 1.1074996248049933,
+      "lobulation": 0.9956608446075506,
+      "spiculation": 1.0838958738156654,
+      "texture": 1.245974343811678
+    }
+  },
+  "complexity": {
+    "params_M": 2.275315,
+    "GFLOPs": 3.652785792,
+    "inference_ms": 5.153600799985725,
+    "inference_ms_mc": 103.0720159997145
+  }
+}

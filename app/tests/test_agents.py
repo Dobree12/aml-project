@@ -43,12 +43,19 @@ def cards_for(model_name: str, auc=0.9, ci_low=0.8, n_pos=30) -> ModelCards:
 
 
 class TestModelCards(unittest.TestCase):
-    def test_stage2_cards(self):
+    def test_shipped_cards(self):
+        # Stage 3 cross-validation with the pessimistic labels: no head reaches the policy, malignancy included
         cards = ModelCards.load()
-        self.assertTrue(cards.get("malignancy").reliability()[0])
+        usable, reason = cards.get("malignancy").reliability()
+        self.assertFalse(usable, reason)
+        self.assertIn("below 0.7", reason)
         for head in ("subtype", "EGFR", "KRAS", "ALK"):
             usable, reason = cards.get(head).reliability()
             self.assertFalse(usable, reason)
+
+    def test_stage2_malignancy_card_is_usable(self):
+        # the Stage 2 malignancy result (AUC 0.922 [0.830, 0.982], 30 positives) passes the policy
+        self.assertTrue(cards_for("Small 3D CNN (Stage 2)", 0.922, 0.830, 30).get("malignancy").reliability()[0])
 
     def test_reasons(self):
         self.assertIn("not interpretable", HeadCard("ALK", "m", "AUC", 0.9, 0.8, 0.95, 20, 1).reliability()[1])
@@ -258,10 +265,13 @@ class TestDataAndPrecomputed(unittest.TestCase):
             m = src.malignancy.predict(demo_case())
             self.assertEqual((m.probability, m.threshold), (0.8, 0.42))
             self.assertEqual(src.biopsy.predict(demo_case()).biomarker_probs["EGFR"], 0.3)
-            # the Stage 2 card belongs to this model name, so the head is usable without demo mode
+            # a validated card for this model name makes the head usable without demo mode
             orch = Orchestrator(src.malignancy, src.biopsy, build_retriever(), RuleBasedReasoner(),
-                                runs_dir=tmp)
+                                cards=cards_for("Small 3D CNN (Stage 2)"), runs_dir=tmp)
             self.assertTrue(orch.run(demo_case(), {"diameter_mm": 9}).findings["malignancy"]["usable"])
+            # with the shipped cards there is no card for this name, so the head abstains
+            orch = Orchestrator(src.malignancy, src.biopsy, build_retriever(), RuleBasedReasoner(), runs_dir=tmp)
+            self.assertFalse(orch.run(demo_case(), {"diameter_mm": 9}).findings["malignancy"]["usable"])
 
 
 if __name__ == "__main__":

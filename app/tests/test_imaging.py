@@ -119,6 +119,25 @@ class LabelAndGeometryTests(unittest.TestCase):
         self.assertEqual(box[0].tolist(), [[19, 29], [22, 26], [21, 27]])    # centred in the 48^3 crop
         self.assertEqual(box[1].tolist(), [[0, 48]] * 3)                      # larger than the crop: clipped
 
+    def test_rating3_summary(self):
+        import numpy as np
+        import pandas as pd
+        from mosaic.imaging.label_check import rating3_summary
+        ratings = np.array([1, 2, 2.5, 3, 3, 3, 3.5, 4, 5, 1.5, 3, 4.5])
+        ids = [f"LIDC-IDRI-{i:04d}_nodule0" for i in range(len(ratings))]
+        p = np.where(ratings > 3, 0.8, 0.3) + np.linspace(0, 0.01, len(ratings))   # rating 3 looks benign
+        with tempfile.TemporaryDirectory() as tmp:
+            pd.DataFrame({"dataset": "LIDC-IDRI", "malignancy_median": ratings,           # some paths carry the folder
+                          "patch_file": [("LIDC_patches/" if i % 2 else "") + f"{c}.npz" for i, c in enumerate(ids)]}
+                         ).to_csv(Path(tmp) / "master_metadata_s3.csv", index=False)
+            pd.DataFrame({"case_id": ids, "patient_id": [c.split("_")[0] for c in ids], "dataset": "LIDC-IDRI",
+                          "p_malignant": p}).to_csv(Path(tmp) / "oof_resnet_10_3d_stage_3_cv.csv", index=False)
+            s = rating3_summary(tmp, "resnet_10_3d")
+        self.assertEqual(s["n_clear"], 8)
+        self.assertEqual(s["auc_clear"], 1.0)
+        self.assertEqual(s["auc_malignant_vs_3"], 1.0)
+        self.assertLess(s["mean_p"]["=3"], s["mean_p"][">3"])
+
 
 @unittest.skipUnless(HAVE_STACK, "needs torch, pandas and scikit-learn")
 class TaskSubsetTests(unittest.TestCase):

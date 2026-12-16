@@ -1,0 +1,132 @@
+{
+  "model_name": "Multi-task ResNet-10 3D, MedicalNet init (Stage 3 CV)",
+  "arch": "ResNet-10 3D, MedicalNet init",
+  "multitask": true,
+  "tasks": [
+    "mal",
+    "attr",
+    "sub",
+    "bio"
+  ],
+  "label_rule": "pessimistic",
+  "config": {
+    "epochs": 60,
+    "batch_size": 16,
+    "lr": 0.0003,
+    "weight_decay": 0.0001,
+    "warmup_epochs": 0,
+    "patience": 15,
+    "folds": 5,
+    "seed": 42,
+    "mc_samples": 20,
+    "n_bootstrap": 1000,
+    "num_workers": 2,
+    "amp": true
+  },
+  "n_cases": 593,
+  "n_patients": 278,
+  "n_ensemble_only": 0,
+  "fold_thresholds": [
+    0.4988534152507782,
+    0.528401792049408,
+    0.4900345504283905,
+    0.5173625349998474,
+    0.5066072940826416
+  ],
+  "train_time_s": [
+    88.21367955207825,
+    143.2899148464203,
+    213.47679710388184,
+    144.8661777973175,
+    90.3930926322937
+  ],
+  "malignancy": {
+    "AUC": 0.60459656737029,
+    "AUC_CI_low": 0.5493334554569784,
+    "AUC_CI_high": 0.6564385841260332,
+    "accuracy": 0.5773420479302832,
+    "sensitivity": 0.5620437956204379,
+    "specificity": 0.6,
+    "F1": 0.6135458167330677,
+    "Brier": 0.24253793197612708,
+    "ECE": 0.09463252247288852,
+    "threshold": 0.5066999060006443,
+    "TP": 154,
+    "FP": 74,
+    "TN": 111,
+    "FN": 120,
+    "n": 459,
+    "fold_AUC": [
+      0.6276276276276276,
+      0.5372549019607843,
+      0.6072124756335282,
+      0.6759259259259259,
+      0.48299319727891155
+    ],
+    "fold_AUC_mean": 0.5862028256853555,
+    "fold_AUC_std": 0.06819938556383533,
+    "uncertainty_mean": 0.04872842878103256,
+    "uncertainty_wrong_vs_right": [
+      0.050467755645513535,
+      0.047455113381147385
+    ]
+  },
+  "aux": {
+    "subtype_balanced_accuracy": 0.42424242424242425,
+    "subtype_n": 134,
+    "subtype_confusion": [
+      [
+        40,
+        62,
+        8
+      ],
+      [
+        1,
+        20,
+        1
+      ],
+      [
+        0,
+        2,
+        0
+      ]
+    ],
+    "EGFR": {
+      "n_pos": 30,
+      "n_neg": 73,
+      "AUC": 0.5682648401826483,
+      "AUC_CI_low": 0.4335434982621141,
+      "AUC_CI_high": 0.6829026773500098
+    },
+    "KRAS": {
+      "n_pos": 20,
+      "n_neg": 83,
+      "AUC": 0.40240963855421685,
+      "AUC_CI_low": 0.2580802261053018,
+      "AUC_CI_high": 0.5476324237560193
+    },
+    "ALK": {
+      "n_pos": 2,
+      "n_neg": 95,
+      "AUC": 0.1631578947368421,
+      "AUC_CI_low": 0.09324578900709221,
+      "AUC_CI_high": 0.24555431131019015
+    },
+    "attribute_MAE": {
+      "subtlety": 0.9166814129856418,
+      "internalStructure": 0.1315246865467135,
+      "calcification": 0.48918102468021035,
+      "sphericity": 0.6146145601418024,
+      "margin": 0.8316279366991185,
+      "lobulation": 0.6850951691684987,
+      "spiculation": 0.7095825442561396,
+      "texture": 0.718584015443867
+    }
+  },
+  "complexity": {
+    "params_M": 14.363219,
+    "GFLOPs": 15.11122432,
+    "inference_ms": 12.306252200050949,
+    "inference_ms_mc": 246.12504400101898
+  }
+}

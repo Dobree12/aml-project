@@ -1,0 +1,78 @@
+{
+  "model_name": "ResNet-10 3D, MedicalNet init [malignancy only] (Stage 3 CV)",
+  "arch": "ResNet-10 3D, MedicalNet init",
+  "multitask": true,
+  "tasks": [
+    "mal"
+  ],
+  "label_rule": "pessimistic",
+  "config": {
+    "epochs": 60,
+    "batch_size": 16,
+    "lr": 0.0003,
+    "weight_decay": 0.0001,
+    "warmup_epochs": 0,
+    "patience": 15,
+    "folds": 5,
+    "seed": 42,
+    "mc_samples": 20,
+    "n_bootstrap": 1000,
+    "num_workers": 2,
+    "amp": true
+  },
+  "n_cases": 459,
+  "n_patients": 144,
+  "n_ensemble_only": 134,
+  "fold_thresholds": [
+    0.7635647654533386,
+    0.6003403663635254,
+    0.43802404403686523,
+    0.5352048873901367,
+    0.4230777323246002
+  ],
+  "train_time_s": [
+    87.53749060630798,
+    219.31449723243713,
+    78.51632118225098,
+    71.69081377983093,
+    93.24403548240662
+  ],
+  "malignancy": {
+    "AUC": 0.608601302031959,
+    "AUC_CI_low": 0.5566785205507583,
+    "AUC_CI_high": 0.6628045089669117,
+    "accuracy": 0.5315904139433552,
+    "sensitivity": 0.5328467153284672,
+    "specificity": 0.5297297297297298,
+    "F1": 0.5759368836291914,
+    "Brier": 0.2406560415297039,
+    "ECE": 0.08989164914960174,
+    "threshold": 0.55263449592528,
+    "TP": 146,
+    "FP": 87,
+    "TN": 98,
+    "FN": 128,
+    "n": 459,
+    "fold_AUC": [
+      0.5795795795795795,
+      0.6431372549019607,
+      0.6003898635477584,
+      0.5337301587301587,
+      0.6110080395794681
+    ],
+    "fold_AUC_mean": 0.5935689792677851,
+    "fold_AUC_std": 0.03628786845002483,
+    "uncertainty_mean": 0.0404382050037384,
+    "uncertainty_wrong_vs_right": [
+      0.04154272750020027,
+      0.039464958012104034
+    ]
+  },
+  "aux": {},
+  "complexity": {
+    "params_M": 14.363219,
+    "GFLOPs": 15.11122432,
+    "inference_ms": 12.306322199947317,
+    "inference_ms_mc": 246.12644399894634
+  }
+}

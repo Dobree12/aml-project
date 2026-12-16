@@ -1,0 +1,89 @@
+{
+  "model_name": "ResNet-10 3D [subtype + biomarkers only] (Stage 3 CV)",
+  "arch": "ResNet-10 3D",
+  "multitask": true,
+  "tasks": [
+    "sub",
+    "bio"
+  ],
+  "label_rule": "pessimistic",
+  "config": {
+    "epochs": 60,
+    "batch_size": 16,
+    "lr": 0.0003,
+    "weight_decay": 0.0001,
+    "warmup_epochs": 0,
+    "patience": 15,
+    "folds": 5,
+    "seed": 42,
+    "mc_samples": 20,
+    "n_bootstrap": 1000,
+    "num_workers": 2,
+    "amp": true
+  },
+  "n_cases": 134,
+  "n_patients": 134,
+  "n_ensemble_only": 459,
+  "fold_thresholds": [
+    NaN,
+    NaN,
+    NaN,
+    NaN,
+    NaN
+  ],
+  "train_time_s": [
+    28.700132608413696,
+    87.49698257446289,
+    22.922348260879517,
+    27.340108156204224,
+    23.13469648361206
+  ],
+  "aux": {
+    "subtype_balanced_accuracy": 0.43030303030303035,
+    "subtype_n": 134,
+    "subtype_confusion": [
+      [
+        52,
+        31,
+        27
+      ],
+      [
+        7,
+        7,
+        8
+      ],
+      [
+        1,
+        0,
+        1
+      ]
+    ],
+    "EGFR": {
+      "n_pos": 30,
+      "n_neg": 73,
+      "AUC": 0.3643835616438357,
+      "AUC_CI_low": 0.24996639784946237,
+      "AUC_CI_high": 0.4824383802816901
+    },
+    "KRAS": {
+      "n_pos": 20,
+      "n_neg": 83,
+      "AUC": 0.4566265060240964,
+      "AUC_CI_low": 0.33048988447695343,
+      "AUC_CI_high": 0.5964714937343792
+    },
+    "ALK": {
+      "n_pos": 2,
+      "n_neg": 95,
+      "AUC": 0.4842105263157895,
+      "AUC_CI_low": 0.0736842105263158,
+      "AUC_CI_high": 0.8958333333333334
+    }
+  },
+  "complexity": {
+    "params_M": 14.364115,
+    "GFLOPs": 15.11122432,
+    "inference_ms": 12.335656000050221,
+    "inference_ms_mc": 246.71312000100443
+  }
+}

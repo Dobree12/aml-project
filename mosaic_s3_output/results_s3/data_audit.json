@@ -1,0 +1,47 @@
+{
+  "LIDC-IDRI: CT studies per patient": {
+    "1": 143,
+    "2": 1
+  },
+  "LIDC-IDRI: CT series per patient": {
+    "1": 143,
+    "2": 1
+  },
+  "NSCLC-Radiogenomics: CT studies per patient": {
+    "1": 14,
+    "2": 120
+  },
+  "NSCLC-Radiogenomics: CT series per patient": {
+    "1": 8,
+    "2": 80,
+    "3": 22,
+    "4": 8,
+    "5": 9,
+    "6": 1,
+    "7": 1,
+    "8": 4,
+    "9": 1
+  },
+  "NSCLC patches by segmentation source": {
+    "Stage 2 extraction (source not recorded)": 134
+  },
+  "LIDC median rating": {
+    "< 3": 185,
+    "= 3": 151,
+    "> 3": 123
+  },
+  "LIDC readers per nodule": {
+    "1.0": 106,
+    "2.0": 75,
+    "3.0": 90,
+    "4.0": 185,
+    "5.0": 2,
+    "6.0": 1
+  },
+  "LIDC diameter (mm): median [min, max]": "8.8 [4.1, 44.9]",
+  "LIDC nodules with a box larger than 32 / 48 / 64 mm": "33 / 3 / 0",
+  "LIDC-IDRI: in-plane pixel (mm), median [min, max]": "0.74 [0.51, 0.98]",
+  "LIDC-IDRI: slice spacing (mm), median [min, max]": "2.50 [0.50, 3.00]",
+  "NSCLC-Radiogenomics: in-plane pixel (mm), median [min, max]": "0.98 [0.56, 1.37]",
+  "NSCLC-Radiogenomics: slice spacing (mm), median [min, max]": "2.50 [0.62, 5.00]"
+}

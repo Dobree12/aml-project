@@ -1,0 +1,77 @@
+{
+  "model_name": "Small 3D CNN (Stage 3 CV)",
+  "arch": "Small 3D CNN",
+  "multitask": false,
+  "tasks": [
+    "mal"
+  ],
+  "label_rule": "pessimistic",
+  "config": {
+    "epochs": 60,
+    "batch_size": 16,
+    "lr": 0.0003,
+    "weight_decay": 0.0001,
+    "warmup_epochs": 0,
+    "patience": 15,
+    "folds": 5,
+    "seed": 42,
+    "mc_samples": 20,
+    "n_bootstrap": 1000,
+    "num_workers": 2,
+    "amp": true
+  },
+  "n_cases": 459,
+  "n_patients": 144,
+  "n_ensemble_only": 134,
+  "fold_thresholds": [
+    0.6455998420715332,
+    0.5776721239089966,
+    0.5697665810585022,
+    0.4565919041633606,
+    0.4920385479927063
+  ],
+  "train_time_s": [
+    31.661696434020996,
+    50.718257188797,
+    36.85044312477112,
+    71.43711137771606,
+    28.84468674659729
+  ],
+  "malignancy": {
+    "AUC": 0.5915959755375814,
+    "AUC_CI_low": 0.5431966539481342,
+    "AUC_CI_high": 0.6433436458752184,
+    "accuracy": 0.5403050108932462,
+    "sensitivity": 0.3905109489051095,
+    "specificity": 0.7621621621621621,
+    "F1": 0.5035294117647059,
+    "Brier": 0.23845204949672102,
+    "ECE": 0.07554782469288193,
+    "threshold": 0.5523111744903532,
+    "TP": 107,
+    "FP": 44,
+    "TN": 141,
+    "FN": 167,
+    "n": 459,
+    "fold_AUC": [
+      0.5117975117975118,
+      0.6660130718954248,
+      0.5227420402859,
+      0.7347883597883598,
+      0.551638837353123
+    ],
+    "fold_AUC_mean": 0.5973959642240639,
+    "fold_AUC_std": 0.0878396219262678,
+    "uncertainty_mean": 0.05983966961503029,
+    "uncertainty_wrong_vs_right": [
+      0.0603669248521328,
+      0.0593910738825798
+    ]
+  },
+  "complexity": {
+    "params_M": 0.879345,
+    "GFLOPs": 3.668565248,
+    "inference_ms": 1.9969557999957033,
+    "inference_ms_mc": 39.939115999914065
+  }
+}
