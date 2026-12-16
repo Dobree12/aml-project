@@ -2,7 +2,7 @@
 
     python -m mosaic cases                                   # list available cases
     python -m mosaic run LIDC-IDRI-0001_nodule0 --diameter-mm 9 --context incidental
-    python -m mosaic run <case> --predictions results_s3/predictions_test.csv --reasoner claude
+    python -m mosaic run <case> --predictions data/predictions_s3.csv --reasoner claude
     python -m mosaic batch --n 40                            # system-level evaluation over many cases
     python -m mosaic review runs/<case>/<run_id> --decision accepted --reviewer "Dr. X"
     python -m mosaic.rag.evaluate                            # retrieval metrics
@@ -89,7 +89,7 @@ def main(argv: list[str] | None = None) -> int:
     add_model_args(b)
     b.add_argument("--n", type=int, default=40)
     b.add_argument("--dataset", default="LIDC-IDRI")
-    b.add_argument("--out", help="summary JSON (default: results_s3/agents_batch_<reasoner>.json)")
+    b.add_argument("--out", help="summary JSON (default: ../mosaic_s3_output/results_s3/agents_batch_<reasoner>.json)")
     v = sub.add_parser("review", help="record the radiologist's decision on a saved draft")
     v.add_argument("run_dir")
     v.add_argument("--decision", choices=["accepted", "edited", "rejected"], required=True)
@@ -147,7 +147,8 @@ def main(argv: list[str] | None = None) -> int:
         "risk_bands": dict(bands), "virtual_biopsy_skipped": skipped, "heads_abstained": dict(abstained),
     }
     print(json.dumps(summary, indent=2))
-    out = Path(args.out) if args.out else APP_DIR / "results_s3" / f"agents_batch_{args.reasoner}.json"
+    out = Path(args.out) if args.out else (APP_DIR.parent / "mosaic_s3_output" / "results_s3"
+                                           / f"agents_batch_{args.reasoner}.json")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(summary, indent=2))
     print("Saved", out)

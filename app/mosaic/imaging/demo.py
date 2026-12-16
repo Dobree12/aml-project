@@ -69,7 +69,8 @@ class PrecomputedModel:
 
     Expected columns (written by ``mosaic.imaging.train.export_predictions``): case_id, model,
     p_malignant, threshold, uncertainty, attr_<name> (8), sub_<subtype> (3), bio_<marker> (3),
-    saliency_path. Missing columns are simply not reported."""
+    saliency_path, and optionally biopsy_model when subtype and biomarkers come from another model than the
+    malignancy probability. Missing columns are simply not reported."""
 
     def __init__(self, csv_path: str | Path):
         self.path = Path(csv_path)
@@ -77,6 +78,7 @@ class PrecomputedModel:
             self.rows = {r["case_id"]: r for r in csv.DictReader(f)}
         first = next(iter(self.rows.values()), {})
         self.name = f"precomputed:{first.get('model', self.path.stem)}"
+        self.biopsy_name = f"precomputed:{first.get('biopsy_model') or first.get('model', self.path.stem)}"
 
     def _row(self, case: CaseInput) -> dict[str, str]:
         if case.case_id not in self.rows:
@@ -106,6 +108,8 @@ class _MalignancyView:
 
     def predict(self, case: CaseInput) -> MalignancyPrediction:
         row = self.src._row(case)
+        if self.src._float(row, "p_malignant") is None:
+            raise KeyError(f"{case.case_id}: no malignancy prediction in {self.src.path.name}")
         attrs = {k: v for k in ATTRIBUTE_NAMES if (v := self.src._float(row, f"attr_{k}")) is not None}
         return MalignancyPrediction(probability=float(row["p_malignant"]),
                                     threshold=self.src._float(row, "threshold") or 0.5,
@@ -116,7 +120,7 @@ class _MalignancyView:
 
 class _BiopsyView:
     def __init__(self, src: PrecomputedModel):
-        self.src, self.name = src, src.name
+        self.src, self.name = src, src.biopsy_name
 
     def predict(self, case: CaseInput) -> VirtualBiopsyPrediction:
         row = self.src._row(case)

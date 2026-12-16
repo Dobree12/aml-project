@@ -81,6 +81,18 @@ def format_passages(passages: list[Evidence]) -> str:
     return "\n\n".join(f"[{p.id}] {p.title}\n{p.text}" for p in passages) or "(no passages)"
 
 
+def for_llm(findings: dict[str, Any]) -> dict[str, Any]:
+    """Data minimisation: the model receives the derived findings only, without file paths (which contain the
+    case identifier). No image and no identifier leaves the machine."""
+    def strip(x):
+        if isinstance(x, dict):
+            return {k: strip(v) for k, v in x.items() if k not in ("saliency_path", "patch_path", "case_id")}
+        if isinstance(x, list):
+            return [strip(v) for v in x]
+        return x
+    return strip(findings)
+
+
 class ClaudeReasoner:
     def __init__(self, client=None, model: str = DEFAULT_MODEL, effort: str = DEFAULT_EFFORT,
                  max_searches: int = 4, max_tokens: int = 16000):
@@ -96,7 +108,7 @@ class ClaudeReasoner:
         self.tool_log, self.usage = [], []
         seen = {e.id: e for e in evidence}
         messages: list[dict[str, Any]] = [{"role": "user", "content": (
-            "Findings of the imaging agents:\n```json\n" + json.dumps(findings, indent=2) + "\n```\n\n"
+            "Findings of the imaging agents:\n```json\n" + json.dumps(for_llm(findings), indent=2) + "\n```\n\n"
             "Evidence retrieved so far:\n" + format_passages(evidence) + "\n\n"
             "Draft the assessment.")}]
         searches = 0

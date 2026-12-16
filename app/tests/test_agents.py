@@ -197,6 +197,19 @@ class TestClaudeReasoner(unittest.TestCase):
         self.assertEqual(state.report["removed_recommendations"][0]["citations"], ["made-up#1"])
         self.assertEqual(state.report["quality"]["valid_citations"], 0.5)
 
+    def test_no_identifier_or_path_sent_to_the_model(self):
+        reasoner = ClaudeReasoner(client=self.client)
+        orch = Orchestrator(FixedModel(0.5), PrevalencePriorModel(), self.retriever, reasoner,
+                            cards=cards_for("fixed"), runs_dir=tempfile.mkdtemp())
+        case = demo_case()
+        state = orch.run(case, {"diameter_mm": 7})
+        state.findings["malignancy"]["saliency_path"] = f"saliency/{case.case_id}.png"
+        prompt = json.dumps(self.client.requests[0]["messages"][0]["content"])
+        self.assertNotIn(case.case_id, prompt)
+        self.assertNotIn(case.patient_id, prompt)
+        from mosaic.reasoning.claude import for_llm
+        self.assertNotIn("saliency_path", json.dumps(for_llm(state.findings)))
+
     def test_refusal_falls_back_to_rules(self):
         client = FakeClient([SimpleNamespace(stop_reason="refusal", content=[],
                                              stop_details=SimpleNamespace(category="bio"), usage=None)])
