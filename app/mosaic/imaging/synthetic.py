@@ -38,7 +38,8 @@ def make_synthetic_dataset(out_dir: str | Path, n_lidc: int = 48, n_nsclc: int =
         attrs.update(internalStructure=1.0, calcification=6.0 if malignant else 3.0,
                      spiculation=4.0 if malignant else 1.5)
         rows.append({"dataset": "LIDC-IDRI", "patient_id": pid, "series_uid": f"s{i // 2}", "nodule_idx": i % 2,
-                     "patch_rel_path": rel, "malignancy_mean": median, "malignancy_median": median, **attrs,
+                     "patch_rel_path": rel, "malignancy_mean": median, "malignancy_median": median,
+                     "num_readers": 1 + i % 4, **attrs,
                      "orig_spacing_x": 0.7, "orig_spacing_y": 0.7, "orig_spacing_z": 1.25})
     for i in range(n_nsclc):
         pid = f"R01-{i:03d}"

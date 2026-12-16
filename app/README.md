@@ -27,7 +27,7 @@ app/
     reasoning/            rule-based reasoner, Claude reasoner
     knowledge/            seed corpus (team-written paraphrases of the guidelines) and labelled queries
   tests/                  unit tests (no API calls, imaging tests on a tiny synthetic dataset)
-  data/                   case metadata (the CT patches themselves are on Google Drive)
+  data/                   case metadata and nodule size / box from the readers' contours (the CT patches are on Google Drive)
   AML_S2.ipynb            data preparation (Stage 2; also the corrected NSCLC extraction)
   Final_AML_S2_EDA_baseline.ipynb   Stage 2 experiments
   AML_S3_imaging.ipynb    Stage 3 imaging experiments (Colab, GPU)
@@ -40,12 +40,15 @@ The agents, the retrieval and the rule-based reasoner use only the Python standa
 ```
 cd app
 python -m mosaic cases                       # cases in data/master_metadata.csv
-python -m mosaic run LIDC-IDRI-0001_nodule0 --diameter-mm 9 --context incidental --risk high
+python -m mosaic run LIDC-IDRI-0001_nodule0 --context incidental --risk high
 python -m mosaic review runs/LIDC-IDRI-0001_nodule0/<run_id> --decision accepted --reviewer "Dr. X"
 python -m mosaic batch --n 40                # behaviour over 40 cases -> ../mosaic_s3_output/results_s3/
 python -m mosaic.rag.evaluate --k 1 3 5      # retrieval metrics on the labelled queries
 python -m unittest discover -s tests
 ```
+
+For LIDC-IDRI cases the nodule diameter comes from the readers' contours (`data/lidc_nodule_geometry.csv`, made with
+`python -m mosaic.imaging.geometry`) and the report says so; `--diameter-mm` overrides it, and a new scan needs it.
 
 Without imaging results the app runs in **demo mode**: the malignancy "model" is a logistic score over the
 radiologists' own attributes (not an image model) and the report says so on every page.
@@ -54,7 +57,11 @@ radiologists' own attributes (not an image model) and the report says so on ever
 
 1. Train on Colab with `AML_S3_imaging.ipynb`. It writes `predictions_s3.csv` (out-of-fold predictions for every
    case) and `model_cards.json` (cross-validated performance). Copy them to `app/data/predictions_s3.csv` and
-   `app/mosaic/model_cards.json`.
+   `app/mosaic/model_cards.json`. By default a LIDC nodule with a median rating of 3 counts as malignant
+   (`LABEL_RULE = "pessimistic"`, outputs in `Mosaic_S3_outputs_pessimistic`); `"exclude3"` reproduces the Stage 2
+   labels in `Mosaic_S3_outputs`. The notebook also compares single-task and multi-task versions of the same ResNet-10,
+   MLP / multi-scale heads, a cross-stitch network and MedicalNet pre-training; one of them can also be run alone,
+   e.g. `python -m mosaic.imaging.train --arch "ResNet-10 3D" --multitask --tasks attr --data-dir <patches>`.
 2. `python -m mosaic run <case> --predictions data/predictions_s3.csv`
 
 Or run the networks locally (needs `torch`, `monai` and the patch files; set `MOSAIC_DATA_DIR` to the folder with

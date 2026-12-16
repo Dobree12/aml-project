@@ -56,25 +56,49 @@ def normalise_patch_path(path) -> str:
     return "/".join(parts)
 
 
+NSCLC_EXTRACTIONS = ("NSCLC_patches_v3", "NSCLC_patches_v2")   # newest first
+
+
 def _nsclc_v2(base_dir: str, frame: pd.DataFrame) -> pd.DataFrame | None:
-    """NSCLC rows from the v2 extraction, with the patient-level labels taken from ``frame``."""
-    csv_path = os.path.join(base_dir, "NSCLC_patches_v2", "nsclc_patches_metadata.csv")
-    if not os.path.exists(csv_path):
+    """NSCLC rows from the newest re-extraction (v3: expert segmentation first, with the SEG source and the
+    tumour extent; v2: first tumour SEG found), with the patient-level labels taken from ``frame``."""
+    for folder in NSCLC_EXTRACTIONS:
+        csv_path = os.path.join(base_dir, folder, "nsclc_patches_metadata.csv")
+        if os.path.exists(csv_path):
+            break
+    else:
         return None
-    v2 = pd.read_csv(csv_path)
+    v2 = pd.read_csv(csv_path).assign(nsclc_extraction=folder)
     label_cols = ["patient_id", "histology_raw", "subtype_label"] + BIO_COLS
     labels = (frame.loc[frame["dataset"] == NSCLC, [c for c in label_cols if c in frame.columns]]
               .drop_duplicates("patient_id"))
     return v2.merge(labels, on="patient_id", how="left")
 
 
+LABEL_RULES = {
+    "pessimistic": "median rating >= 3 is malignant (the indeterminate nodules count as malignant)",
+    "exclude3": "median rating < 3 benign, > 3 malignant, = 3 excluded (Stage 2)",
+}
+
+
+def malignancy_label(rating: pd.Series, rule: str = "pessimistic") -> np.ndarray:
+    """Binary malignancy label from the median reader rating (1-5); NaN when the rule gives no label."""
+    if rule == "pessimistic":
+        return np.where(rating.isna(), np.nan, (rating >= 3.0).astype(float))
+    if rule == "exclude3":
+        return np.where(rating.isna() | np.isclose(rating, 3.0), np.nan, (rating > 3.0).astype(float))
+    raise ValueError(f"unknown label rule {rule!r}; choose from {list(LABEL_RULES)}")
+
+
 def load_table(base_dir: str, table: str | None = None, nsclc_v2: bool = True,
-               drop_suspicious: bool = True, check_files: bool = True) -> pd.DataFrame:
+               drop_suspicious: bool = True, check_files: bool = True, label_rule: str = "pessimistic") -> pd.DataFrame:
     """Metadata of every usable patch, with labels and task masks.
 
     ``table`` defaults to ``<base_dir>/master_metadata.csv``. If the table has ``malignancy_median`` (written by
     Stage 2 into ``master_metadata_s2.csv``) it is used; otherwise the reader *mean* is used and a warning is
-    printed, because the two labels differ for a few nodules."""
+    printed, because the two labels differ for a few nodules. ``label_rule`` (``LABEL_RULES``): by default a
+    median rating of 3 ("indeterminate") counts as malignant, the cautious choice for a screening aid; Stage 2
+    excluded these nodules."""
     df = pd.read_csv(table or os.path.join(base_dir, "master_metadata.csv"))
     if "patch_rel_path" not in df.columns:
         df["patch_rel_path"] = np.nan
@@ -85,9 +109,9 @@ def load_table(base_dir: str, table: str | None = None, nsclc_v2: bool = True,
     v2 = _nsclc_v2(base_dir, df) if nsclc_v2 else None
     if v2 is not None:
         df = pd.concat([df[df["dataset"] != NSCLC], v2], ignore_index=True)
-        print(f"NSCLC-Radiogenomics: using the v2 re-extraction ({len(v2)} tumours)")
+        print(f"NSCLC-Radiogenomics: using {v2['nsclc_extraction'].iloc[0]} ({len(v2)} tumours)")
     elif nsclc_v2:
-        print("NSCLC-Radiogenomics: NSCLC_patches_v2 not found, keeping the Stage 2 patches")
+        print("NSCLC-Radiogenomics: no re-extraction (NSCLC_patches_v3 / _v2) found, keeping the Stage 2 patches")
 
     df["patch_rel_path"] = df["patch_rel_path"].map(normalise_patch_path)
     df["case_id"] = df["patch_rel_path"].map(case_id)
@@ -103,8 +127,7 @@ def load_table(base_dir: str, table: str | None = None, nsclc_v2: bool = True,
     else:
         print("WARNING: no malignancy_median column, the label uses the mean rating (Stage 1 definition)")
         rating = df["malignancy_mean"]
-    df["malignancy_binary"] = np.where(~is_lidc | rating.isna() | np.isclose(rating, 3.0), np.nan,
-                                       (rating > 3.0).astype(float))
+    df["malignancy_binary"] = np.where(is_lidc, malignancy_label(rating, label_rule), np.nan)
     for col in ["subtype_label"] + BIO_COLS + ATTR_COLS:
         if col not in df.columns:
             df[col] = np.nan
@@ -118,7 +141,9 @@ def load_table(base_dir: str, table: str | None = None, nsclc_v2: bool = True,
     if drop_suspicious and df["suspicious"].any():
         print(f"Patches with implausible spacing (dropped): {df.groupby('dataset')['suspicious'].sum().to_dict()}")
         df = df[~df["suspicious"]]
-    return df.reset_index(drop=True)
+    df = df.reset_index(drop=True)
+    df.attrs["label_rule"] = label_rule
+    return df
 
 
 class PatchCache(dict):

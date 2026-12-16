@@ -72,7 +72,8 @@ def render_markdown(rep: dict[str, Any]) -> str:
         lines += ["> **DEMO MODE** - an unvalidated stand-in model produced the imaging findings. "
                   "The numbers below illustrate the workflow only.", ""]
     lines += ["## Nodule", "",
-              f"- Size: {str(nod.get('diameter_mm')) + ' mm' if nod.get('diameter_mm') is not None else 'not provided'}",
+              f"- Size: {str(nod.get('diameter_mm')) + ' mm' if nod.get('diameter_mm') is not None else 'not provided'}"
+              + (f" ({nod['size_source']})" if nod.get("diameter_mm") is not None and nod.get("size_source") else ""),
               f"- Type: {nod.get('type')}  |  Context: {nod.get('context')}  |  Patient risk: {nod.get('patient_risk')}",
               "", "## Imaging findings (Image Analysis Agent)", ""]
     if mal.get("usable"):

@@ -72,7 +72,8 @@ class Orchestrator:
                     state.findings.setdefault("malignancy", {"usable": False, "reliability": f"model error: {exc}",
                                                              "model": getattr(self.malignancy_model, "name", "?")})
                     state.findings.setdefault("nodule", {
-                        "diameter_mm": state.clinical.get("diameter_mm"), "type": state.clinical.get("type", "solid"),
+                        "diameter_mm": state.clinical.get("diameter_mm"), "size_source": state.clinical.get("size_source"),
+                        "type": state.clinical.get("type", "solid"),
                         "context": state.clinical.get("context", "incidental"),
                         "patient_risk": state.clinical.get("patient_risk", "unknown")})
         self.report_agent.run(state, self.provenance(run_id))

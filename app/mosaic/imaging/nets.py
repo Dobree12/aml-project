@@ -15,6 +15,12 @@
   The convolutional stem follows the observation that early convolutions make transformers easier to train
   on small datasets; with about 450 labelled nodules this matters more than the patch-embedding details.
 
+* ResNet-10 variants for the multi-task comparison (same encoder, only the part after it changes):
+  heavier MLP heads, heads that also see earlier stages (multi-scale), two columns exchanging features through
+  cross-stitch units [misra2016crossstitch] and the MedicalNet initialisation (Med3D [chen2019med3d], weights
+  shipped with MONAI). The plain MONAI ``resnet10`` used in Stage 2 is *not* pretrained: ``pretrained=False``
+  is its default, so it was trained from scratch.
+
 Every encoder exposes ``cam_layer``: a module whose output is a 5D feature map (B, C, D, H, W), used for
 Grad-CAM (``gradcam.grad_cam``). For the transformers it is the token grid of the last block.
 """
@@ -52,18 +58,29 @@ class SmallCNN3D(nn.Module):
         return self.features[-2]          # last ReLU, before the final max-pool (as in Stage 2)
 
 
+def make_head(feat_dim: int, out: int, kind: str = "linear", hidden: int = 256, dropout: float = 0.3) -> nn.Module:
+    """``linear`` (Stage 2) or ``mlp``: one hidden layer, a non-linear head per task on the shared features."""
+    if kind == "linear":
+        return nn.Linear(feat_dim, out)
+    if kind == "mlp":
+        return nn.Sequential(nn.Linear(feat_dim, hidden), nn.ReLU(inplace=True), nn.Dropout(dropout),
+                             nn.Linear(hidden, out))
+    raise ValueError(f"unknown head type {kind!r}")
+
+
 class MultiTaskHeads(nn.Module):
     """Shared encoder + the four Stage 2 heads. Attribute names match ``MultiTaskResNet10`` of Stage 2, so the
     same loss, training loop and checkpoint format work for every encoder."""
 
-    def __init__(self, encoder: nn.Module, feat_dim: int, dropout: float = 0.3):
+    def __init__(self, encoder: nn.Module, feat_dim: int, dropout: float = 0.3, head: str = "linear",
+                 hidden: int = 256):
         super().__init__()
         self.encoder = encoder
         self.drop = nn.Dropout(dropout)
-        self.head_mal = nn.Linear(feat_dim, 1)
-        self.head_attr = nn.Linear(feat_dim, N_ATTR)
-        self.head_sub = nn.Linear(feat_dim, N_SUB)
-        self.head_bio = nn.Linear(feat_dim, N_BIO)
+        self.head_mal = make_head(feat_dim, 1, head, hidden, dropout)
+        self.head_attr = make_head(feat_dim, N_ATTR, head, hidden, dropout)
+        self.head_sub = make_head(feat_dim, N_SUB, head, hidden, dropout)
+        self.head_bio = make_head(feat_dim, N_BIO, head, hidden, dropout)
         self.log_vars = nn.Parameter(torch.zeros(4))  # homoscedastic task uncertainty (mal, attr, sub, bio)
 
     def forward(self, x):
@@ -313,21 +330,136 @@ def _resnet10_encoder():
     return resnet10(spatial_dims=3, n_input_channels=1, feed_forward=False)
 
 
+# ------------------------------------------------------------------------- ResNet-10 multi-task variants
+RESNET_STAGES = ("layer1", "layer2", "layer3", "layer4")
+RESNET_WIDTHS = {"layer1": 64, "layer2": 128, "layer3": 256, "layer4": 512}
+
+
+def _resnet_stem(net: nn.Module, x: torch.Tensor) -> torch.Tensor:
+    x = net.act(net.bn1(net.conv1(x)))
+    return x if getattr(net, "no_max_pool", False) else net.maxpool(x)
+
+
+def medicalnet_resnet10(load_weights: bool = True) -> nn.Module:
+    """MONAI ResNet-10 with the MedicalNet (Med3D) weights, pre-trained on 23 medical CT/MR segmentation datasets.
+    The weights need ``shortcut_type="B"`` and no bias in the downsampling convolutions; they are downloaded
+    from the Hugging Face Hub (``huggingface_hub``) the first time. ``load_weights=False`` only builds the
+    network, e.g. before loading a fine-tuned checkpoint."""
+    from monai.networks.nets import resnet10
+    net = resnet10(spatial_dims=3, n_input_channels=1, feed_forward=False, shortcut_type="B", bias_downsample=False)
+    if load_weights:
+        from monai.networks.nets.resnet import get_pretrained_resnet_medicalnet
+        state = {k.replace("module.", ""): v for k, v in get_pretrained_resnet_medicalnet(10, datasets23=True).items()}
+        own = net.state_dict()
+        loaded = {k: v for k, v in state.items() if k in own and own[k].shape == v.shape}
+        missing = [k for k in own if k not in loaded and not k.endswith("num_batches_tracked")]
+        if missing:
+            raise RuntimeError(f"MedicalNet weights do not cover {len(missing)} tensors, e.g. {missing[:3]}")
+        net.load_state_dict(loaded, strict=False)
+    return net
+
+
+class ResNetFeatures(nn.Module):
+    """Runs a MONAI ResNet stage by stage and returns the global-average-pooled output of ``stages``,
+    concatenated. ``stages=("layer2", "layer3", "layer4")`` lets the heads use earlier, less task-specific
+    features as well as the last stage (896 features instead of 512)."""
+
+    def __init__(self, net: nn.Module, stages=("layer2", "layer3", "layer4")):
+        super().__init__()
+        self.net, self.stages = net, tuple(stages)
+        self.feat_dim = sum(RESNET_WIDTHS[s] for s in self.stages)
+        self.cam_out = _TokenMap()
+
+    def forward(self, x):
+        x, feats = _resnet_stem(self.net, x), []
+        for name in RESNET_STAGES:
+            x = getattr(self.net, name)(x)
+            if name == "layer4":
+                x = self.cam_out(x)
+            if name in self.stages:
+                feats.append(x.mean(dim=(2, 3, 4)))
+        return torch.cat(feats, dim=1)
+
+    @property
+    def cam_layer(self) -> nn.Module:
+        return self.cam_out
+
+
+class CrossStitch(nn.Module):
+    """Learned per-channel linear mix of two feature maps [misra2016crossstitch]:
+    (a', b') = (w_aa a + w_ab b, w_ba a + w_bb b), initialised close to the identity (0.9 / 0.1)."""
+
+    def __init__(self, channels: int, keep: float = 0.9):
+        super().__init__()
+        init = torch.tensor([[keep, 1 - keep], [1 - keep, keep]])
+        self.alpha = nn.Parameter(init[:, :, None].repeat(1, 1, channels))     # (2, 2, C)
+
+    def forward(self, a, b):
+        w = self.alpha[..., None, None, None]                                   # (2, 2, C, 1, 1, 1)
+        return w[0, 0] * a + w[0, 1] * b, w[1, 0] * a + w[1, 1] * b
+
+
+class CrossStitchResNet10(nn.Module):
+    """Two ResNet-10 columns that exchange features after every stage through cross-stitch units: column 0
+    serves the LIDC tasks (malignancy, attributes), column 1 the NSCLC tasks (subtype, biomarkers). Each task
+    group gets its own encoder, but the network learns how much the groups share ("cross-talk"), instead of
+    sharing everything (Stage 2) or nothing. Same outputs and attribute names as ``MultiTaskHeads``."""
+
+    def __init__(self, dropout: float = 0.3):
+        super().__init__()
+        self.cols = nn.ModuleList([_resnet10_encoder(), _resnet10_encoder()])
+        self.stitch = nn.ModuleList([CrossStitch(RESNET_WIDTHS[s]) for s in RESNET_STAGES])
+        self.cam_out = _TokenMap()
+        self.drop = nn.Dropout(dropout)
+        self.head_mal, self.head_attr = nn.Linear(512, 1), nn.Linear(512, N_ATTR)
+        self.head_sub, self.head_bio = nn.Linear(512, N_SUB), nn.Linear(512, N_BIO)
+        self.log_vars = nn.Parameter(torch.zeros(4))
+
+    def forward(self, x):
+        a, b = _resnet_stem(self.cols[0], x), _resnet_stem(self.cols[1], x)
+        for k, name in enumerate(RESNET_STAGES):
+            a, b = getattr(self.cols[0], name)(a), getattr(self.cols[1], name)(b)
+            a, b = self.stitch[k](a, b)
+        a = self.cam_out(a)
+        ha, hb = self.drop(a.mean(dim=(2, 3, 4))), self.drop(b.mean(dim=(2, 3, 4)))
+        return {"mal": self.head_mal(ha).squeeze(1), "attr": torch.sigmoid(self.head_attr(ha)),
+                "sub": self.head_sub(hb), "bio": self.head_bio(hb)}
+
+    @property
+    def cam_layer(self) -> nn.Module:
+        return self.cam_out
+
+    def stitch_weights(self) -> dict:
+        """Mean share of the *other* column in each stage, for each column (0 = no exchange)."""
+        return {s: [float(u.alpha[0, 1].mean()), float(u.alpha[1, 0].mean())]
+                for s, u in zip(RESNET_STAGES, self.stitch)}
+
+
 # name -> (single-task builder, multi-task builder). Names are what the experiments and model cards use.
+# Each builder takes ``pretrained``: whether to load pre-trained weights (only the MedicalNet variant has any);
+# it is False when a fine-tuned checkpoint is loaded afterwards.
 ARCHITECTURES = {
-    "Small 3D CNN": (lambda: SmallCNN3D(), None),
-    "ResNet-10 3D": (lambda: SingleTask(_resnet10_encoder(), 512), lambda: MultiTaskResNet10()),
-    "ViT 3D": (lambda: SingleTask(ViT3D(), 192), lambda: MultiTaskHeads(ViT3D(), 192)),
-    "Deformable ViT 3D": (lambda: SingleTask(DeformableViT3D(), 192), lambda: MultiTaskHeads(DeformableViT3D(), 192)),
+    "Small 3D CNN": (lambda pretrained: SmallCNN3D(), None),
+    "ResNet-10 3D": (lambda pretrained: SingleTask(_resnet10_encoder(), 512), lambda pretrained: MultiTaskResNet10()),
+    "ViT 3D": (lambda pretrained: SingleTask(ViT3D(), 192), lambda pretrained: MultiTaskHeads(ViT3D(), 192)),
+    "Deformable ViT 3D": (lambda pretrained: SingleTask(DeformableViT3D(), 192),
+                          lambda pretrained: MultiTaskHeads(DeformableViT3D(), 192)),
+    # ResNet-10 multi-task variants (the encoder is the Stage 2 one; only what follows it changes)
+    "ResNet-10 3D, MLP heads": (None, lambda pretrained: MultiTaskHeads(_resnet10_encoder(), 512, head="mlp")),
+    "ResNet-10 3D, multi-scale heads": (None, lambda pretrained: MultiTaskHeads(
+        ResNetFeatures(_resnet10_encoder()), sum(RESNET_WIDTHS[s] for s in ("layer2", "layer3", "layer4")))),
+    "ResNet-10 3D, cross-stitch": (None, lambda pretrained: CrossStitchResNet10()),
+    "ResNet-10 3D, MedicalNet init": (lambda pretrained: SingleTask(medicalnet_resnet10(pretrained), 512),
+                                      lambda pretrained: MultiTaskHeads(medicalnet_resnet10(pretrained), 512)),
 }
 
 
-def build(name: str, multitask: bool = False) -> nn.Module:
+def build(name: str, multitask: bool = False, pretrained: bool = True) -> nn.Module:
     single, multi = ARCHITECTURES[name]
     builder = multi if multitask else single
     if builder is None:
         raise ValueError(f"{name} has no {'multi' if multitask else 'single'}-task variant")
-    return builder()
+    return builder(pretrained)
 
 
 def count_parameters(model: nn.Module) -> int:

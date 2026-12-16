@@ -220,6 +220,26 @@ class TestClaudeReasoner(unittest.TestCase):
         self.assertTrue(any(e["event"] == "reasoner_failed" for e in state.trace))
 
 
+class TestNoduleGeometry(unittest.TestCase):
+    def test_size_from_annotations_reaches_the_agents_without_labels(self):
+        import argparse
+        from mosaic.cases import DEFAULT_TABLE, load_cases
+        from mosaic.cli import clinical_from_args
+        with tempfile.TemporaryDirectory() as tmp:
+            geo = Path(tmp) / "geo.csv"
+            geo.write_text("patient_id,nodule_idx,readers,malignancy_median,diameter_mm,volume_mm3\n"
+                           "LIDC-IDRI-0001,0,4,5.0,32.756,6989.7\n", encoding="utf-8")
+            case = load_cases(DEFAULT_TABLE, geometry=geo)["LIDC-IDRI-0001_nodule0"]
+        self.assertAlmostEqual(case.metadata["diameter_mm"], 32.756)
+        self.assertNotIn("malignancy_median", case.metadata)                # the label stays out of the case
+        args = argparse.Namespace(context="incidental", risk="low", diameter_mm=None, type=None)
+        clinical = clinical_from_args(args, case)
+        self.assertEqual(clinical["diameter_mm"], 32.8)
+        self.assertIn("not measured by the system", clinical["size_source"])
+        args.diameter_mm = 7.0                                               # the user's value wins
+        self.assertEqual(clinical_from_args(args, case)["size_source"], "entered by the user")
+
+
 class TestDataAndPrecomputed(unittest.TestCase):
     def test_cases_have_no_labels(self):
         cases = load_cases()

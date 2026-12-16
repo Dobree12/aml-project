@@ -24,7 +24,7 @@ class NetworkTests(unittest.TestCase):
                 continue
             for multitask in (False, True):
                 try:
-                    model = nets.build(name, multitask)
+                    model = nets.build(name, multitask, pretrained=False)   # no weight download in tests
                 except ValueError:
                     continue
                 store = {}
@@ -59,6 +59,33 @@ class NetworkTests(unittest.TestCase):
         self.assertGreaterEqual(cam.min(), 0.0)
         self.assertLessEqual(cam.max(), 1.0 + 1e-6)
 
+    @unittest.skipUnless(HAVE_MONAI, "needs monai")
+    def test_resnet_variants(self):
+        import torch
+        from mosaic.imaging import nets
+        cs = nets.build("ResNet-10 3D, cross-stitch", multitask=True)
+        shares = cs.stitch_weights()
+        self.assertEqual(list(shares), list(nets.RESNET_STAGES))
+        self.assertAlmostEqual(shares["layer1"][0], 0.1, places=5)        # starts close to two separate columns
+        ms = nets.build("ResNet-10 3D, multi-scale heads", multitask=True)
+        self.assertEqual(ms.encoder(torch.rand(1, 1, 48, 48, 48)).shape[1], 128 + 256 + 512)
+        mlp = nets.build("ResNet-10 3D, MLP heads", multitask=True)
+        self.assertIsInstance(mlp.head_mal, torch.nn.Sequential)
+
+    @unittest.skipUnless(HAVE_MONAI, "needs monai")
+    def test_medicalnet_weights_are_loaded(self):
+        from unittest import mock
+        import torch
+        from mosaic.imaging import nets
+        source = nets.medicalnet_resnet10(load_weights=False)
+        fake = {f"module.{k}": v.clone() + 1.0 for k, v in source.state_dict().items()}   # as in the checkpoint
+        with mock.patch("monai.networks.nets.resnet.get_pretrained_resnet_medicalnet", return_value=fake):
+            net = nets.medicalnet_resnet10(load_weights=True)
+        self.assertTrue(torch.equal(net.conv1.weight, fake["module.conv1.weight"]))
+        with mock.patch("monai.networks.nets.resnet.get_pretrained_resnet_medicalnet", return_value={}):
+            with self.assertRaises(RuntimeError):                 # weights that do not fit must not pass silently
+                nets.medicalnet_resnet10(load_weights=True)
+
     def test_stage2_checkpoint_is_recognised(self):
         import torch
         from mosaic.imaging import nets
@@ -70,6 +97,81 @@ class NetworkTests(unittest.TestCase):
         self.assertEqual(name, "Small 3D CNN (Stage 2)")   # must match the Stage 2 model card
         self.assertFalse(multitask)
         self.assertIsNone(thresholds)
+
+
+@unittest.skipUnless(HAVE_STACK, "needs torch, pandas and scikit-learn")
+class LabelAndGeometryTests(unittest.TestCase):
+    def test_label_rules(self):
+        import numpy as np
+        import pandas as pd
+        from mosaic.imaging.data import malignancy_label
+        r = pd.Series([1.0, 2.5, 3.0, 3.5, 5.0, np.nan])
+        np.testing.assert_array_equal(malignancy_label(r, "pessimistic"), [0, 0, 1, 1, 1, np.nan])
+        np.testing.assert_array_equal(malignancy_label(r, "exclude3"), [0, 0, np.nan, 1, 1, np.nan])
+        with self.assertRaises(ValueError):
+            malignancy_label(r, "optimistic")
+
+    def test_lesion_box_in_crop(self):
+        import pandas as pd
+        from mosaic.imaging.geometry import lesion_box_in_crop
+        box = lesion_box_in_crop(pd.DataFrame({"bbox_z_mm": [10.0, 80.0], "bbox_y_mm": [4.0, 80.0],
+                                               "bbox_x_mm": [6.0, 80.0]}))
+        self.assertEqual(box[0].tolist(), [[19, 29], [22, 26], [21, 27]])    # centred in the 48^3 crop
+        self.assertEqual(box[1].tolist(), [[0, 48]] * 3)                      # larger than the crop: clipped
+
+
+@unittest.skipUnless(HAVE_STACK, "needs torch, pandas and scikit-learn")
+class TaskSubsetTests(unittest.TestCase):
+    """Same network, trained on some heads only: the single-task baselines of the multi-task comparison."""
+
+    @classmethod
+    def setUpClass(cls):
+        from mosaic.imaging.data import PatchCache, load_table
+        from mosaic.imaging.synthetic import make_synthetic_dataset
+        from mosaic.imaging.train import config_for, cross_validate
+        cls.tmp = tempfile.TemporaryDirectory()
+        root = Path(cls.tmp.name)
+        data_dir = make_synthetic_dataset(root / "data", n_lidc=30, n_nsclc=18)
+        cls.cache = PatchCache(data_dir)
+        cls.table = cls.cache.filter_shape(load_table(data_dir))
+        cls.out = root / "results"
+        cfg = config_for("ViT 3D", epochs=1, folds=3, mc_samples=2, num_workers=0, n_bootstrap=20, batch_size=8)
+        cls.attr, cls.attr_oof = cross_validate("ViT 3D", cls.table, cls.cache, cls.out, multitask=True, cfg=cfg,
+                                                verbose=False, tasks=["attr"])
+        cls.mol, _ = cross_validate("ViT 3D", cls.table, cls.cache, cls.out, multitask=True, cfg=cfg,
+                                    verbose=False, tasks=("bio", "sub"))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_only_trained_tasks_are_scored(self):
+        self.assertEqual(self.attr["model_name"], "ViT 3D [attributes only] (Stage 3 CV)")
+        self.assertNotIn("malignancy", self.attr)                      # the untrained head is not reported
+        self.assertEqual(set(self.attr["aux"]), {"attribute_MAE"})
+        self.assertEqual(self.mol["tasks"], ["sub", "bio"])
+        self.assertNotIn("attribute_MAE", self.mol["aux"])
+        self.assertIn("EGFR", self.mol["aux"])
+        self.assertEqual(self.attr["label_rule"], "pessimistic")
+        self.assertTrue(self.attr_oof["p_malignant"].isna().all())                # untrained head: not exported
+        self.assertFalse(any(c.startswith(("sub_", "bio_")) for c in self.attr_oof.columns))
+
+    def test_training_data_and_early_stopping(self):
+        import pandas as pd
+        from mosaic.imaging.train import slugify
+        lidc = self.table[self.table["dataset"] == "LIDC-IDRI"]
+        self.assertEqual(self.attr["n_cases"], len(lidc))                # attribute labels exist only in LIDC
+        hist = pd.read_csv(self.out / f"history_{slugify(self.attr['model_name'])}.csv")
+        self.assertIn("val_loss", hist.columns)                          # no malignancy AUC to stop on
+
+    def test_app_refuses_untrained_heads(self):
+        from mosaic.imaging.adapters import TorchMalignancyModel, TorchVirtualBiopsyModel
+        from mosaic.imaging.train import slugify
+        with self.assertRaises(ValueError):
+            TorchMalignancyModel(self.out / f"{slugify(self.attr['model_name'])}.pt", device="cpu")
+        with self.assertRaises(ValueError):
+            TorchVirtualBiopsyModel(self.out / f"{slugify(self.attr['model_name'])}.pt", device="cpu")
+        TorchVirtualBiopsyModel(self.out / f"{slugify(self.mol['model_name'])}.pt", device="cpu")
 
 
 @unittest.skipUnless(HAVE_STACK, "needs torch, pandas and scikit-learn")
@@ -107,6 +209,13 @@ class CrossValidationTests(unittest.TestCase):
     def test_folds_are_patient_disjoint(self):
         scored = self.mt_oof[self.mt_oof["fold"] >= 0]
         self.assertTrue((scored.groupby("patient_id")["fold"].nunique() == 1).all())
+
+    def test_same_folds_for_every_model(self):
+        # single-task and multi-task models put each patient in the same fold (paired comparisons)
+        a = self.mal_oof[self.mal_oof["fold"] >= 0].set_index("case_id")["fold"]
+        b = self.mt_oof[self.mt_oof["fold"] >= 0].set_index("case_id")["fold"]
+        self.assertGreater(len(a), 0)
+        self.assertTrue((a == b.loc[a.index]).all())
 
     def test_results_and_files(self):
         self.assertIn("AUC", self.mal["malignancy"])

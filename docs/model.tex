@@ -849,9 +849,49 @@ where $f(t,d)$ is the frequency of term $t$ in passage $d$. It needs no model an
 \label{section:s3imaging}
 %---------------------------------------------------------------------
 
-The second round of imaging experiments addresses the limitations listed in Section~\ref{section:discussion}: a single small test split, noisy NSCLC patches and no transformer models. The code is in \texttt{app/mosaic/imaging}, and the experiments are run with the notebook \texttt{AML\_S3\_imaging.ipynb} on Colab.
+The second round of imaging experiments addresses the limitations listed in Section~\ref{section:discussion} (a single small test split, noisy NSCLC patches, no transformer models) and the feedback on the Stage 2 presentation: check the NSCLC data and the number of CTs per patient, label the indeterminate LIDC nodules pessimistically, locate each lesion, compare the multi-task model with single-task models of the same architecture, attach the heads earlier or make them deeper, study a cross-talk architecture and check whether the MONAI ResNet is pre-trained on medical data. The code is in \texttt{app/mosaic/imaging}, and the experiments are run with the notebook \texttt{AML\_S3\_imaging.ipynb} on Colab.
 
-\paragraph{Data.} The NSCLC-Radiogenomics patches are replaced by the corrected extraction (tumour segment of the SEG object, CT series referenced by it, centroid in physical coordinates), keeping the patient-level labels. Patches with an implausible acquisition geometry are now excluded from every task, and new LIDC-IDRI patients are included when they have been processed. Labels, preprocessing, crops and augmentation are those of Stage 2, so the results remain comparable. Table~\ref{tab:s3data} summarises the data.
+\paragraph{Data.} The NSCLC-Radiogenomics patches are replaced by the corrected extraction (described below), keeping the patient-level labels. Patches with an implausible acquisition geometry are now excluded from every task, and new LIDC-IDRI patients are included when they have been processed. Preprocessing, crops and augmentation are those of Stage 2; the malignancy labels change as described below. Table~\ref{tab:s3data} summarises the data.
+
+\paragraph{Data audit.} We checked the scans and annotations behind the patches (Table~\ref{tab:s3audit}; metadata from the Imaging Data Commons index and the pylidc annotation database, no images downloaded):
+\begin{itemize}
+	\item \textbf{CTs per patient.} LIDC-IDRI has one CT per patient: 8 of the 1010 patients have two, and among the 144 processed patients only LIDC-IDRI-0132, for which the first scan is used. NSCLC-Radiogenomics does not: 182 of its 211 patients have two CT studies (the diagnostic chest CT and the CT of the PET/CT), and each study has several reconstructions, so a patient has 1 to 10 CT series (median 3). A patch must therefore be cut from the series its segmentation was drawn on, which the Stage 2 extraction did not ensure.
+	\item \textbf{Which segmentation.} 198 NSCLC patients have between one and six segmentations: the expert segmentations of the original collection (3D Slicer, ePAD) for 144 patients, an AI segmentation corrected by a reader for one, and, for the other 53, only the AI segmentation of the FDG-avid tumour on the CT of the PET/CT. The previous extraction used the first segmentation file it found. The new one (\texttt{NSCLC\_patches\_v3}) takes the expert segmentation when there is one, then the corrected one, then the AI ones, cuts the patch from the CT series that segmentation references and records the source and the tumour extent; Table~\ref{tab:s3nsclcSeg} gives the sources of the patches actually used.
+	\item \textbf{Pessimistic labels.} A median malignancy rating of 3 means that the readers found the nodule indeterminate. Stage 2 left these nodules out (151 of 459). A screening aid should rather err towards follow-up, so a median of 3 or more now counts as malignant: 185 benign and 274 malignant nodules instead of 185 and 123. The class weight of the loss is recomputed on each training fold, and the main experiment is repeated with the Stage 2 rule as a sensitivity analysis (Table~\ref{tab:s3labelRule}).
+	\item \textbf{Where the lesion is.} For every LIDC nodule we compute from the readers' contours, with the same grouping of annotations as the patch extraction, the consensus region (voxels marked by at least half of the readers), its bounding box in millimetres, its volume and the largest axial diameter (mean over the readers) (\texttt{mosaic/imaging/geometry.py}). The patches are centred on this box, so its position in the crop is known. It is used to check whether the Grad-CAM maps point at the nodule, to define size subgroups, and by the agents, which now receive the diameter needed by the Fleischner and Lung-RADS rules, labelled as derived from the readers' contours.
+	\item \textbf{Nodule size and resampling.} The diameters range from 4.1 to 44.9~mm (median 8.8~mm; 65 nodules below 6~mm). Every box fits in the 64~mm patch and all but 3 in the 48~mm crop; 33 nodules (7\%) are larger than 32~mm and can be cut at the border by the random shifts of up to 8~mm used in training, whereas evaluation uses the centre crop. The original scans have an in-plane pixel size of 0.51--0.98~mm (median 0.74) and a slice spacing of 0.5--3.0~mm (median 2.5), so resampling to 1~mm slightly lowers the in-plane resolution, interpolates between slices and keeps the smallest nodule about 4 voxels wide. We do not downsample further, because a coarser grid would leave the smallest nodules only a few voxels wide; nor do we rescale each lesion to fill the crop, because that would remove its size, itself a predictor of malignancy. Tumours that exceed the crop are reported instead.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\caption{Data audit (IDC index and pylidc annotations).}
+\label{tab:s3audit}
+\footnotesize
+\begin{tabular}{lcc}
+\toprule
+\textbf{Measure} & \textbf{LIDC-IDRI} & \textbf{NSCLC-Radiogenomics} \\
+\midrule
+Patients in the collection / with patches & 1010 / 144 & 211 / 198 \\
+Patients with more than one CT & 8 (1 of the 144) & 182 (two CT studies) \\
+CT series per patient, median (range) & 1 (1--2) & 3 (1--10) \\
+Lesion annotation & 1--4 readers' contours & 1--6 segmentations (SEG) \\
+Expert annotation available & all & 144 patients \\
+Nodules with 1 / 2 / 3 / $\geq$4 readers & 106 / 75 / 90 / 188 & -- \\
+Labels, median rating $<3$ / $=3$ / $>3$ & 185 / 151 / 123 & -- \\
+Diameter (mm), median (range) & 8.8 (4.1--44.9) & \todo{v3 extraction} \\
+Lesions larger than 32 / 48 / 64~mm & 33 / 3 / 0 & \todo{v3 extraction} \\
+In-plane pixel / slice spacing (mm), median & 0.74 / 2.5 & \todo{v3 extraction} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Segmentation each NSCLC-Radiogenomics patch is centred on.}
+\label{tab:s3nsclcSeg}
+\footnotesize
+\IfFileExists{tables/s3_nsclc_segmentations.tex}{\input{tables/s3_nsclc_segmentations.tex}}{\todo{copy results\_s3/s3\_nsclc\_segmentations.tex to docs/tables/}}
+\end{table}
 
 \begin{table}[htbp]
 \centering
@@ -873,9 +913,26 @@ where $s$ bounds the offsets to two reference cells. The 512 queries attend to 6
 \end{itemize}
 The transformers are trained with a lower learning rate ($10^{-4}$), stronger weight decay (0.05) and a 5-epoch linear warm-up; everything else is as in Stage 2. In the multi-task variants the four Stage 2 heads and the masked loss of Eq.~\eqref{eq:mtl} are placed on top of the encoder.
 
-\paragraph{Validation protocol.} All models are evaluated with 5-fold cross-validation, stratified and grouped by patient, with identical folds for all models. For each fold, the remaining patients are split again into training and validation sets; the model is trained with early stopping on the validation AUC, the decision threshold is chosen on the validation set (Youden's $J$), and the held-out patients are predicted with 20 Monte Carlo dropout passes \cite{gal2016dropout}, whose mean is the probability and whose standard deviation is the uncertainty used by the agents. Every labelled case is thus predicted exactly once by a model that never saw its patient. We report the AUC of the pooled out-of-fold predictions with a 1000-sample bootstrap confidence interval, the mean and standard deviation of the AUC over the folds, and the other Stage 2 metrics; the models are compared with a paired bootstrap of the AUC difference on the same cases. For the virtual biopsy, pooling the folds means that all labelled NSCLC patients are used for evaluation (e.g.\ all EGFR-positive patients instead of 4). LIDC nodules without a malignancy label are never used to train the single-task models and receive the average prediction of the five fold models, so that the app has a prediction for every case.
+\paragraph{Multi-task learning with the same architecture.} Stage 2 compared the multi-task model with single-task models of other architectures, so the effect of the tasks could not be separated from that of the network. Here every model uses the ResNet-10 encoder, the same folds, augmentation and optimiser, and the models differ only in the tasks they are trained on or in how the tasks share the network:
+\begin{itemize}
+	\item \textbf{single-task baselines}: the network trained only on malignancy, only on the 8 attributes, or only on subtype and biomarkers (the other heads receive no loss; without the malignancy task, early stopping uses the validation loss of the trained heads);
+	\item \textbf{all tasks}, the Stage 2 design: linear heads on the pooled output of the last stage and the loss of Eq.~\eqref{eq:mtl};
+	\item \textbf{MLP heads}: one hidden layer of 256 units with dropout for each task instead of a linear layer (14.89~M parameters instead of 14.36~M);
+	\item \textbf{multi-scale heads}: the heads receive the pooled outputs of the last three stages (128 + 256 + 512 = 896 features), so that tasks that depend on fine detail, such as the margin attributes, can use earlier, higher-resolution features and not only the last layer;
+	\item \textbf{cross-stitch} \cite{misra2016crossstitch}: two ResNet-10 columns, one for the LIDC tasks (malignancy, attributes) and one for the NSCLC tasks (subtype, biomarkers), joined after each of the four stages by a unit that mixes their feature maps channel by channel with learned weights,
+	\begin{equation}
+	\tilde{x}_A^{c} = \alpha_{AA}^{c}\, x_A^{c} + \alpha_{AB}^{c}\, x_B^{c}, \qquad \tilde{x}_B^{c} = \alpha_{BA}^{c}\, x_A^{c} + \alpha_{BB}^{c}\, x_B^{c},
+	\label{eq:crossStitch}
+	\end{equation}
+	initialised at $\alpha_{AA} = \alpha_{BB} = 0.9$ and $\alpha_{AB} = \alpha_{BA} = 0.1$ (28.72~M parameters). Instead of sharing the whole encoder, the network learns how much the two task groups exchange (``cross-talk''); the learned weights are reported.
+\end{itemize}
+Malignancy is compared with a paired bootstrap of the AUC difference against the malignancy-only network, and the attributes with a paired bootstrap of the per-case mean absolute error against the attributes-only network.
 
-\paragraph{Uncertainty, subgroups and explanations.} We test whether the uncertainty is higher on the errors (AUROC of the standard deviation for detecting an error) and how the AUC changes when the most uncertain cases are deferred to the radiologist (referral curve). As LIDC-IDRI has no demographic data, the subgroup analysis uses the slice spacing of the original scan and the nodule type (solid, part-solid, ground-glass, from the readers' texture rating). The Grad-CAM maps are checked with the model randomisation test of \cite{adebayo2018sanity}: the maps of the trained model are compared with those of a randomly initialised one, and a high correlation would mean that the map reflects the image rather than the model.
+\paragraph{Pre-training.} MONAI's \texttt{resnet10}, used since Stage 2, is not pre-trained: its \texttt{pretrained} argument defaults to false, so our ResNet was trained from scratch on a few hundred nodules. MONAI can load the MedicalNet weights \cite{chen2019med3d}, a 3D ResNet-10 pre-trained in Med3D for segmentation on 23 medical CT and MR datasets. We fine-tune the same network from this initialisation, for malignancy alone and with all tasks, and compare it with the training from scratch.
+
+\paragraph{Validation protocol.} All models are evaluated with 5-fold cross-validation, stratified and grouped by patient, with identical folds for all models: the folds are made once on the whole table, so a patient is in the same fold for every model, including those trained on a subset of the tasks, which simply ignore the rows without a label for their tasks. For each fold, the remaining patients are split again into training and validation sets; the model is trained with early stopping on the validation AUC, the decision threshold is chosen on the validation set (Youden's $J$), and the held-out patients are predicted with 20 Monte Carlo dropout passes \cite{gal2016dropout}, whose mean is the probability and whose standard deviation is the uncertainty used by the agents. Every labelled case is thus predicted exactly once by a model that never saw its patient. We report the AUC of the pooled out-of-fold predictions with a 1000-sample bootstrap confidence interval, the mean and standard deviation of the AUC over the folds, and the other Stage 2 metrics; the models are compared with a paired bootstrap of the AUC difference on the same cases. For the virtual biopsy, pooling the folds means that all labelled NSCLC patients are used for evaluation (e.g.\ all EGFR-positive patients instead of 4). LIDC nodules without a malignancy label are never used to train the single-task models and receive the average prediction of the five fold models, so that the app has a prediction for every case.
+
+\paragraph{Uncertainty, subgroups and explanations.} We test whether the uncertainty is higher on the errors (AUROC of the standard deviation for detecting an error) and how the AUC changes when the most uncertain cases are deferred to the radiologist (referral curve). As LIDC-IDRI has no demographic data, the subgroup analysis uses the slice spacing of the original scan, the nodule diameter (the Fleischner size bands $<6$, 6--8 and $\geq 8$~mm), the nodule type (solid, part-solid, ground-glass, from the readers' texture rating) and the number of readers behind the label. The Grad-CAM maps are checked in two ways: the share of the map inside the nodule box, compared with that of a randomly initialised network and with the share of a uniform map (the box volume), and the model randomisation test of \cite{adebayo2018sanity}, in which a high correlation between the maps of the trained and of the random network would mean that the map reflects the image rather than the model.
 
 %---------------------------------------------------------------------
 \section{Stage 3: numerical validation}
@@ -942,6 +999,14 @@ With the Claude reasoner (\texttt{--reasoner claude}) & \todo{billed API calls: 
 \IfFileExists{tables/s3_malignancy_cv.tex}{\input{tables/s3_malignancy_cv.tex}}{\todo{copy results\_s3/s3\_malignancy\_cv.tex to docs/tables/}}
 \end{table}
 
+\begin{table}[htbp]
+\centering
+\caption{Sensitivity to the label rule: malignancy AUC of the same models with the indeterminate nodules (median rating 3) labelled malignant or left out. The two columns are computed on different case sets.}
+\label{tab:s3labelRule}
+\footnotesize
+\IfFileExists{tables/s3_label_rule_auc.tex}{\input{tables/s3_label_rule_auc.tex}}{\todo{run the notebook with both label rules and copy results\_s3/s3\_label\_rule\_auc.tex to docs/tables/}}
+\end{table}
+
 \begin{figure}[htbp]
 \centering
 \IfFileExists{Fig/s3/cv_malignancy_roc_calibration.pdf}{\includegraphics[width=\textwidth]{Fig/s3/cv_malignancy_roc_calibration.pdf}}{\todo{copy figures\_s3/cv\_malignancy\_roc\_calibration.pdf to docs/Fig/s3/}}
@@ -951,10 +1016,26 @@ With the Claude reasoner (\texttt{--reasoner claude}) & \todo{billed API calls: 
 
 \begin{table}[htbp]
 \centering
-\caption{Multi-task virtual biopsy, 5-fold cross-validation (pooled out-of-fold predictions).}
+\caption{Multi-task learning with the same ResNet-10, 5-fold cross-validation (pooled out-of-fold predictions). $\Delta$AUC: paired bootstrap against the malignancy-only network; $\Delta$MAE: mean absolute error over the 8 attributes, paired bootstrap against the attributes-only network (negative = better).}
+\label{tab:s3mtl}
+\footnotesize
+\IfFileExists{tables/s3_mtl_comparison.tex}{\resizebox{\textwidth}{!}{\input{tables/s3_mtl_comparison.tex}}}{\todo{copy results\_s3/s3\_mtl\_comparison.tex to docs/tables/}}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Cross-stitch network: mean weight each column gives to the other column's features after each stage ($\alpha_{AB}$, $\alpha_{BA}$ of Eq.~\eqref{eq:crossStitch}; initial value 0.1, 0 = separate networks), averaged over channels and folds.}
+\label{tab:s3crossStitch}
+\footnotesize
+\IfFileExists{tables/s3_cross_stitch.tex}{\input{tables/s3_cross_stitch.tex}}{\todo{copy results\_s3/s3\_cross\_stitch.tex to docs/tables/}}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Virtual biopsy of the models with subtype and biomarker heads, 5-fold cross-validation (pooled out-of-fold predictions).}
 \label{tab:cvMultitask}
 \footnotesize
-\IfFileExists{tables/s3_multitask_cv.tex}{\input{tables/s3_multitask_cv.tex}}{\todo{copy results\_s3/s3\_multitask\_cv.tex to docs/tables/}}
+\IfFileExists{tables/s3_multitask_cv.tex}{\resizebox{\textwidth}{!}{\input{tables/s3_multitask_cv.tex}}}{\todo{copy results\_s3/s3\_multitask\_cv.tex to docs/tables/}}
 \end{table}
 
 \begin{table}[htbp]
@@ -982,20 +1063,20 @@ With the Claude reasoner (\texttt{--reasoner claude}) & \todo{billed API calls: 
 
 \begin{table}[htbp]
 \centering
-\caption{Model randomisation test of the Grad-CAM maps \cite{adebayo2018sanity}: Spearman correlation between the maps of the trained and of a randomly initialised network.}
+\caption{Grad-CAM checks: Spearman correlation between the maps of the trained and of a randomly initialised network (model randomisation test \cite{adebayo2018sanity}), and share of the map inside the nodule box for the trained network, the random network and a uniform map.}
 \label{tab:cvSanity}
 \footnotesize
 \IfFileExists{tables/s3_gradcam_sanity.tex}{\input{tables/s3_gradcam_sanity.tex}}{\todo{copy results\_s3/s3\_gradcam\_sanity.tex to docs/tables/}}
 \end{table}
 
-\todo{Describe the results once the tables are filled: (1) does any architecture differ from the small 3D CNN beyond the confidence interval of the paired difference? (2) does deformable attention help compared with global attention, at what cost? (3) which biomarker heads, if any, pass the policy of Eq.~\ref{eq:policy} with all NSCLC patients pooled? (4) is the uncertainty higher on the errors, and what does deferring 20\% of the cases gain? (5) are there subgroups with clearly lower performance? Compare with Tables~\ref{tab:resultsS2} and~\ref{tab:auxS2}; note that the model used by the app was selected on the same cross-validation, so its estimate is slightly optimistic.}
+\todo{Describe the results once the tables are filled: (1) does any architecture differ from the small 3D CNN beyond the confidence interval of the paired difference? (2) does deformable attention help compared with global attention, at what cost? (3) which biomarker heads, if any, pass the policy of Eq.~\ref{eq:policy} with all NSCLC patients pooled? (4) is the uncertainty higher on the errors, and what does deferring 20\% of the cases gain? (5) are there subgroups with clearly lower performance? (6) with the same ResNet-10, does training on all tasks change malignancy or the attributes compared with the single-task networks, and which way of sharing (linear, MLP or multi-scale heads, cross-stitch) works best; how much do the cross-stitch columns exchange? (7) does MedicalNet pre-training help? (8) how much does the label rule change the AUC? (9) does Grad-CAM put more of its mass in the nodule box than a random network? Compare with Tables~\ref{tab:resultsS2} and~\ref{tab:auxS2}; note that the model used by the app was selected on the same cross-validation, so its estimate is slightly optimistic.}
 
 \section{Stage 3: discussion}
 \label{section:s3discussion}
 
 \paragraph{Agents.} The system meets its design goals on the behaviour that can be measured without the final models: every recommendation is grounded in a retrieved guideline passage, fabricated citations are removed before they reach the radiologist, and heads without evidence of validity abstain instead of reporting a number. The fixed orchestration is less flexible than an LLM planner, but every run follows the same steps and can be audited; the LLM is confined to the step where it adds value and can be replaced by the deterministic reasoner.
 
-\paragraph{Limitations.} (1) The retrieval benchmark and the corpus were written by the same team; (2) the corpus contains paraphrases, not the full guidelines, and must be checked by a clinician; (3) the lexical support score does not measure whether a recommendation is correct; the LLM judge (\texttt{ClaudeSupportJudge}) or a manual review is needed; (4) the Claude reasoner has been tested with a simulated client, and its evaluation on real cases is billed and still has to be run; (5) the nodule size is entered by the user, because the patches do not include a measured diameter; (6) the thresholds of the reliability policy are design choices, not validated values. \todo{add the imaging limitations after the experiments.}
+\paragraph{Limitations.} (1) The retrieval benchmark and the corpus were written by the same team; (2) the corpus contains paraphrases, not the full guidelines, and must be checked by a clinician; (3) the lexical support score does not measure whether a recommendation is correct; the LLM judge (\texttt{ClaudeSupportJudge}) or a manual review is needed; (4) the Claude reasoner has been tested with a simulated client, and its evaluation on real cases is billed and still has to be run; (5) for LIDC-IDRI cases the nodule size now comes from the readers' contours (mean of their largest axial diameters), not from a measurement by the system, and for a new scan it must still be entered by the user; (6) the thresholds of the reliability policy are design choices, not validated values. \todo{add the imaging limitations after the experiments.}
 
 
 %=====================================================================

@@ -61,8 +61,9 @@ def load_checkpoint(path: str | Path, device: str | torch.device = "cpu"):
     if isinstance(ckpt, dict) and ckpt.get("format", "").startswith("mosaic-cv-ensemble"):
         models = []
         for state in ckpt["states"]:
-            m = nets.build(ckpt["arch"], ckpt["multitask"])
+            m = nets.build(ckpt["arch"], ckpt["multitask"], pretrained=False)
             m.load_state_dict(state)
+            m.mosaic_tasks = tuple(ckpt.get("tasks") or (("mal", "attr", "sub", "bio") if ckpt["multitask"] else ("mal",)))
             models.append(m.to(device).eval())
         return models, ckpt["multitask"], ckpt["model_name"], list(ckpt["thresholds"])
     model, multitask, name = _stage2_model(ckpt)
@@ -84,6 +85,8 @@ class _TorchModel:
     def __init__(self, weights: str | Path, mc_samples: int = 20, device: str | None = None):
         self.device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
         self.models, self.multitask, self.name, self.thresholds = load_checkpoint(weights, self.device)
+        self.tasks = getattr(self.models[0], "mosaic_tasks",
+                             ("mal", "attr", "sub", "bio") if self.multitask else ("mal",))
         self.mc_samples = mc_samples
 
     @torch.no_grad()
@@ -113,6 +116,8 @@ class TorchMalignancyModel(_TorchModel):
     def __init__(self, weights, threshold: float = 0.5, mc_samples: int = 20, device=None,
                  saliency_dir: str | Path | None = None):
         super().__init__(weights, mc_samples, device)
+        if "mal" not in self.tasks:
+            raise ValueError(f"{self.name} was not trained on malignancy (tasks: {', '.join(self.tasks)})")
         self.threshold = float(np.mean(self.thresholds)) if self.thresholds else threshold
         self.saliency_dir = Path(saliency_dir) if saliency_dir else None
 
@@ -121,7 +126,7 @@ class TorchMalignancyModel(_TorchModel):
         draws = self._draws(x)
         p = np.array([d["mal"] for d in draws])
         attrs = {}
-        if self.multitask:
+        if self.multitask and "attr" in self.tasks:
             mean_attr = denormalise_attributes(np.mean([d["attr"] for d in draws], axis=0))
             attrs = {a: round(float(v), 2) for a, v in zip(ATTRIBUTE_NAMES, mean_attr)}
         saliency = self._saliency(case, x, float(p.mean())) if self.saliency_dir else None
@@ -142,8 +147,8 @@ class TorchMalignancyModel(_TorchModel):
 class TorchVirtualBiopsyModel(_TorchModel):
     def __init__(self, weights, mc_samples: int = 20, device=None):
         super().__init__(weights, mc_samples, device)
-        if not self.multitask:
-            raise ValueError(f"{self.name} is not a multi-task model (no subtype / biomarker heads)")
+        if not self.multitask or not {"sub", "bio"} <= set(self.tasks):
+            raise ValueError(f"{self.name} has no trained subtype / biomarker heads")
 
     def predict(self, case: CaseInput) -> VirtualBiopsyPrediction:
         draws = self._draws(load_patch(case).to(self.device))

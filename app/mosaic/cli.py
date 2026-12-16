@@ -51,9 +51,11 @@ def build_orchestrator(args) -> Orchestrator:
 
 def clinical_from_args(args, case) -> dict:
     clinical = {"context": args.context, "patient_risk": args.risk}
-    size = args.diameter_mm if args.diameter_mm is not None else case.metadata.get("diameter_mm")
-    if size is not None:
-        clinical["diameter_mm"] = float(size)
+    if args.diameter_mm is not None:
+        clinical["diameter_mm"], clinical["size_source"] = float(args.diameter_mm), "entered by the user"
+    elif case.metadata.get("diameter_mm") is not None:
+        clinical["diameter_mm"] = round(float(case.metadata["diameter_mm"]), 1)
+        clinical["size_source"] = "largest axial diameter from the readers' contours, not measured by the system"
     if args.type:
         clinical["type"] = args.type
     return clinical

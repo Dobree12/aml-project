@@ -75,6 +75,7 @@ class ImageAnalysisAgent:
         attributes = {k: round(v, 2) for k, v in pred.attributes.items()}
         nodule = {
             "diameter_mm": state.clinical.get("diameter_mm"),
+            "size_source": state.clinical.get("size_source"),
             "type": state.clinical.get("type") or nodule_type_from_texture(attributes.get("texture")),
             "context": state.clinical.get("context", "incidental"),
             "patient_risk": state.clinical.get("patient_risk", "unknown"),
