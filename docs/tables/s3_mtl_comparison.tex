@@ -1,0 +1,16 @@
+\begin{tabular}{lcccccccc}
+\toprule
+\textbf{Model (ResNet-10 unless noted)} & \textbf{Params} & \textbf{Malignancy AUC [95\% CI]} & \textbf{$\Delta$AUC vs single-task} & \textbf{Attr. MAE} & \textbf{$\Delta$MAE vs single-task} & \textbf{Subtype BA} & \textbf{EGFR AUC} & \textbf{KRAS AUC} \\
+\midrule
+Malignancy only & 14.4M & 0.626 [0.577, 0.675] & reference & -- & -- & -- & -- & -- \\
+Attributes only & 14.4M & -- & -- & 0.55 & reference & -- & -- & -- \\
+Subtype + biomarkers only & 14.4M & -- & -- & -- & -- & 0.430 & 0.364 & 0.457 \\
+All tasks (Stage 2 design) & 14.4M & 0.564 [0.508, 0.621] & -0.063 [-0.131, +0.009] & 0.69 & +0.13 [+0.12, +0.15] & 0.288 & 0.474 & 0.441 \\
+All tasks, MLP heads & 14.9M & 0.578 [0.525, 0.630] & -0.049 [-0.108, +0.007] & 0.60 & +0.05 [+0.03, +0.06] & 0.288 & 0.524 & 0.454 \\
+All tasks, multi-scale heads & 14.4M & 0.580 [0.528, 0.634] & -0.047 [-0.107, +0.014] & 0.60 & +0.05 [+0.03, +0.06] & 0.376 & 0.629 & 0.433 \\
+All tasks, cross-stitch & 28.7M & 0.571 [0.514, 0.624] & -0.056 [-0.112, +0.001] & 0.61 & +0.06 [+0.05, +0.08] & 0.464 & 0.562 & 0.465 \\
+MedicalNet, malignancy only & 14.4M & 0.609 [0.557, 0.663] & -0.017 [-0.088, +0.051] & -- & -- & -- & -- & -- \\
+MedicalNet, all tasks & 14.4M & 0.605 [0.549, 0.656] & -0.022 [-0.084, +0.041] & 0.64 & +0.08 [+0.07, +0.10] & 0.424 & 0.568 & 0.402 \\
+Deformable ViT, all tasks & 2.3M & 0.474 [0.420, 0.531] & -0.154 [-0.227, -0.077] & 1.05 & +0.50 [+0.47, +0.53] & 0.530 & 0.498 & 0.427 \\
+\bottomrule
+\end{tabular}

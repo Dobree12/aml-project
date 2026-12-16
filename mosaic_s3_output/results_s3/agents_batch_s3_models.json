@@ -1,0 +1,21 @@
+{
+  "cases": 40,
+  "reasoner": "rule-based",
+  "demo_mode": false,
+  "mean_recommendations": 3,
+  "cited_recommendations": 1.0,
+  "valid_citations": 1.0,
+  "lexical_support": 0.667,
+  "removed_by_guard": 0,
+  "cases_with_errors": 0,
+  "risk_bands": {
+    "indeterminate": 40
+  },
+  "virtual_biopsy_skipped": 0,
+  "heads_abstained": {
+    "subtype": 40,
+    "EGFR": 40,
+    "KRAS": 40,
+    "ALK": 40
+  }
+}

@@ -1,0 +1,10 @@
+\begin{tabular}{lccccccccc}
+\toprule
+\textbf{Model} & \textbf{AUC [95\% CI]} & \textbf{Fold AUC} & \textbf{$\Delta$AUC vs CNN [95\% CI]} & \textbf{Sens.} & \textbf{Spec.} & \textbf{ECE} & \textbf{Params} & \textbf{GFLOPs} & \textbf{ms} \\
+\midrule
+Small 3D CNN & 0.592 [0.543, 0.643] & 0.597 $\pm$ 0.088 & reference & 0.391 & 0.762 & 0.076 & 0.88M & 3.67 & 2.0 \\
+ResNet-10 3D & 0.629 [0.578, 0.680] & 0.652 $\pm$ 0.030 & +0.038 [-0.023, +0.100] & 0.650 & 0.568 & 0.071 & 14.36M & 15.11 & 7.5 \\
+ViT 3D & 0.538 [0.479, 0.591] & 0.589 $\pm$ 0.081 & -0.053 [-0.123, +0.017] & 0.504 & 0.659 & 0.086 & 2.27M & 3.91 & 2.4 \\
+Deformable ViT 3D & 0.547 [0.489, 0.600] & 0.520 $\pm$ 0.048 & -0.045 [-0.120, +0.029] & 0.401 & 0.686 & 0.058 & 2.27M & 3.65 & 4.1 \\
+\bottomrule
+\end{tabular}

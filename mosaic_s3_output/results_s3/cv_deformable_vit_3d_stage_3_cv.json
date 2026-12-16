@@ -1,0 +1,77 @@
+{
+  "model_name": "Deformable ViT 3D (Stage 3 CV)",
+  "arch": "Deformable ViT 3D",
+  "multitask": false,
+  "tasks": [
+    "mal"
+  ],
+  "label_rule": "pessimistic",
+  "config": {
+    "epochs": 60,
+    "batch_size": 16,
+    "lr": 0.0001,
+    "weight_decay": 0.05,
+    "warmup_epochs": 5,
+    "patience": 15,
+    "folds": 5,
+    "seed": 42,
+    "mc_samples": 20,
+    "n_bootstrap": 1000,
+    "num_workers": 2,
+    "amp": true
+  },
+  "n_cases": 459,
+  "n_patients": 144,
+  "n_ensemble_only": 134,
+  "fold_thresholds": [
+    0.5669411420822144,
+    0.5316475033760071,
+    0.5417142510414124,
+    0.5326206088066101,
+    0.6126605868339539
+  ],
+  "train_time_s": [
+    40.37431335449219,
+    40.99905204772949,
+    33.10021615028381,
+    32.97708034515381,
+    33.35103106498718
+  ],
+  "malignancy": {
+    "AUC": 0.546537778654567,
+    "AUC_CI_low": 0.48887995851565946,
+    "AUC_CI_high": 0.5996760206486318,
+    "accuracy": 0.5163398692810458,
+    "sensitivity": 0.40145985401459855,
+    "specificity": 0.6864864864864865,
+    "F1": 0.497737556561086,
+    "Brier": 0.24356334793234885,
+    "ECE": 0.05845496013013887,
+    "threshold": 0.5564285619326407,
+    "TP": 110,
+    "FP": 58,
+    "TN": 127,
+    "FN": 164,
+    "n": 459,
+    "fold_AUC": [
+      0.5486915486915487,
+      0.5718954248366013,
+      0.49187784275503577,
+      0.43981481481481477,
+      0.546691403834261
+    ],
+    "fold_AUC_mean": 0.5197942069864523,
+    "fold_AUC_std": 0.04785201985581227,
+    "uncertainty_mean": 0.06178179755806923,
+    "uncertainty_wrong_vs_right": [
+      0.06183016672730446,
+      0.061736490577459335
+    ]
+  },
+  "complexity": {
+    "params_M": 2.272609,
+    "GFLOPs": 3.652780416,
+    "inference_ms": 4.081792699980724,
+    "inference_ms_mc": 81.63585399961448
+  }
+}

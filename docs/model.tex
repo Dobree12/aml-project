@@ -530,7 +530,7 @@ Table~\ref{tab:comparison} shows that the existing work covers the parts of the 
 \label{chapter:proposedApproach}
 %=====================================================================
 
-This chapter describes the first iteration of the imaging part of the system (Stage 2): the data pipeline, the exploratory analysis of the data and the first models for nodule malignancy, together with a first multi-task experiment that implements Eq.~\eqref{eq:mtl}. The agents, the RAG component and the transformer-based models are the subject of the next stages.
+This chapter describes the first iteration of the imaging part of the system (Stage 2): the data pipeline, the exploratory analysis of the data and the first models for nodule malignancy, together with a first multi-task experiment that implements Eq.~\eqref{eq:mtl} (Sections~\ref{section:ProposedApproach}--\ref{section:discussion}). Sections~\ref{section:s3agents}--\ref{section:s3discussion} describe Stage 3: the multi-agent system with evidence retrieval, and the second round of imaging experiments (transformer encoders with deformable attention, cross-validation and uncertainty).
 
 \section{Proposed approach - methodology}
 \label{section:ProposedApproach}
@@ -720,18 +720,460 @@ Figure~\ref{fig:gradcam} shows Grad-CAM maps of the small 3D CNN. For correctly 
 \paragraph{Next steps.} (1) Process more LIDC-IDRI patients and use cross-validation; (2) re-run the corrected NSCLC-Radiogenomics extraction and add Lung-PET-CT-Dx for the subtype task; (3) repeat the multi-task experiment with clean data and a longer schedule; (4) evaluate the malignancy models on pathology-confirmed nodules (e.g.\ the LIDC-IDRI diagnosis subset); (5) investigate Vision Transformers and deformable attention, and start the RAG and agent components (Stage 3).
 
 
+%---------------------------------------------------------------------
+\section{Stage 3: multi-agent decision support}
+\label{section:s3agents}
+%---------------------------------------------------------------------
+
+Stage 3 turns the imaging models into the system described in Chapter~\ref{chapter:introduction}: five agents that produce, for one nodule, a \emph{draft} report in which every recommendation cites the clinical evidence it is based on, and that the radiologist accepts, edits or rejects. The code is in \texttt{app/mosaic}; Figure~\ref{fig:agents} shows the architecture and Table~\ref{tab:agents} the role of each agent.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    agent/.style={draw, rounded corners=3pt, align=center, text width=27mm, minimum height=16mm, font=\footnotesize, fill=orange!20},
+    res/.style={draw, align=center, text width=27mm, minimum height=11mm, font=\footnotesize, fill=blue!10},
+    hum/.style={draw, rounded corners=3pt, align=center, text width=27mm, minimum height=16mm, font=\footnotesize, fill=green!15},
+    arr/.style={-{Stealth[length=2.2mm]}, thick},
+    dep/.style={-{Stealth[length=2mm]}, dashed}
+  ]
+  \node[res]   (case)  at (0,0)     {\textbf{Case}\\ $64^3$ CT patch\\ clinical context};
+  \node[agent] (img)   at (3.4,0)   {\textbf{Image analysis}\\ P(malignant), sd,\\ attributes, Grad-CAM};
+  \node[agent] (bio)   at (6.8,0)   {\textbf{Biomarker}\\ subtype,\\ EGFR / KRAS / ALK};
+  \node[agent] (lit)   at (10.2,0)  {\textbf{Literature}\\ retrieval};
+  \node[agent] (rea)   at (13.6,0)  {\textbf{Clinical reasoning}\\ rules or Claude\\ (search tool)};
+  \node[agent] (rep)   at (17.0,0)  {\textbf{Report}\\ citation guard,\\ provenance};
+  \node[hum]   (rev)   at (20.4,0)  {\textbf{Radiologist}\\ accept / edit /\\ reject};
+  \node[res]   (cards) at (5.1,-2.7)  {\textbf{Model cards}\\ reliability policy};
+  \node[res]   (kb)    at (11.9,-2.7) {\textbf{Knowledge base}\\ guideline passages};
+  \node[res]   (trace) at (18.7,-2.7) {\textbf{Trace and review log}};
+  \draw[arr] (case) -- (img);
+  \draw[arr] (img) -- (bio);
+  \draw[arr] (bio) -- (lit);
+  \draw[arr] (lit) -- (rea);
+  \draw[arr] (rea) -- (rep);
+  \draw[arr] (rep) -- (rev);
+  \draw[dep] (cards) -- (img);
+  \draw[dep] (cards) -- (bio);
+  \draw[dep] (kb) -- (lit);
+  \draw[dep] (kb) -- (rea);
+  \draw[dep] (rep) -- (trace);
+  \draw[dep] (rev) -- (trace);
+\end{tikzpicture}%
+}
+\caption{Architecture of the multi-agent system. Solid arrows: the fixed order in which the orchestrator runs the agents; dashed arrows: resources the agents read or write. Every step is logged to the trace.}
+\label{fig:agents}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{Agents of the system. ``Abstains'' means that the agent reports that it does not give an answer, and why.}
+\label{tab:agents}
+\footnotesize
+\begin{tabularx}{\textwidth}{lXXX}
+\toprule
+\textbf{Agent} & \textbf{Input / tools} & \textbf{Output} & \textbf{Abstains when} \\
+\midrule
+Image analysis & CT patch, malignancy model, model card & P(malignant), threshold, MC-dropout standard deviation, 8 attributes, Grad-CAM map & the model has no validated card, or the card fails the policy (Eq.~\ref{eq:policy}) \\
+Biomarker & CT patch, multi-task model, model cards & subtype probabilities, EGFR / KRAS / ALK probabilities & per head, if its card fails the policy; the whole agent is skipped for nodules with P(malignant) $< 0.25$ \\
+Literature retrieval & findings, retriever (BM25 / dense / hybrid) & passages from the guidelines, with their identifiers & -- \\
+Clinical reasoning & findings, passages; Claude may call \texttt{search\_evidence} & risk band, recommendations with citations, caveats, second-read flag & ``indeterminate'' risk band if the malignancy head is not usable \\
+Report & everything above & draft report, quality checks, provenance & removes recommendations without a valid citation \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Orchestration.} The orchestrator is ordinary code that runs the agents in a fixed order, not an LLM that plans the workflow: the steps of the task are known in advance, and a fixed order makes every run reproducible and auditable. The language model is used only where language is needed, in the clinical reasoning step. The agents communicate through a shared case state (findings, evidence, assessment) and depend only on four interfaces (\texttt{mosaic/contracts.py}): \texttt{MalignancyModel}, \texttt{VirtualBiopsyModel}, \texttt{Retriever} and \texttt{Reasoner}, so the imaging models, the retriever and the reasoner can be replaced without touching the orchestration. If an agent fails (e.g.\ the patch file is missing) the error is logged and the run continues without that agent's output; if the LLM fails or refuses, the rule-based reasoner takes over.
+
+\subsection{Reliability policy}
+\label{section:policy}
+
+The Stage 2 results showed that some prediction heads are no better than chance (Table~\ref{tab:auxS2}). An agent must therefore know which of its outputs it may use. Every head $h$ has a \emph{model card} \cite{mitchell2019modelcards} (\texttt{model\_cards.json}) with its test performance, its confidence interval and the number of test cases, and it is used only if
+\begin{equation}
+\mathrm{use}(h) =
+\begin{cases}
+[\,n^{+}_h \ge 10\,] \wedge [\,\mathrm{CI}^{\mathrm{low}}_h > 0.5\,] \wedge [\,\mathrm{AUC}_h \ge 0.70\,] & \text{for binary heads (malignancy, EGFR, KRAS, ALK),}\\[2pt]
+[\,n_h \ge 30\,] \wedge [\,\mathrm{BA}_h \ge 0.60\,] & \text{for the subtype (balanced accuracy, chance} = 0.33),
+\end{cases}
+\label{eq:policy}
+\end{equation}
+where $n^{+}_h$ is the number of positive test cases; below 10 positives an AUC cannot be interpreted. The card is matched to the model by name, so a model without validation results is never used silently. The value of an unusable head is withheld from the reasoner and from the report, which shows only the reason. In addition, the reasoner asks for a second read when the uncertainty of the malignancy prediction is high (MC-dropout standard deviation above 0.15) or the probability is within 0.10 of the decision threshold. With the Stage 2 cards, the malignancy head (AUC 0.922 [0.830, 0.982], 30 positives) is used and all subtype and biomarker heads abstain. With the Stage 3 cards (cross-validated, pessimistic labels), every head abstains, the malignancy head included (Section~\ref{section:s3results}).
+
+\subsection{Evidence retrieval}
+\label{section:s3rag}
+
+\paragraph{Knowledge base.} The seed corpus contains 30 short passages written by the team that paraphrase the recommendations of the Fleischner Society 2017 guidelines \cite{macmahon2017fleischner} (7 passages), Lung-RADS v2022 \cite{acr2022lungrads} (5), the Brock model \cite{mcwilliams2013brock}, the NLST \cite{nlst2011}, the CAP/IASLC/AMP molecular testing guideline \cite{lindeman2018molecular}, the WHO 2015 classification \cite{travis2015who}, the EU AI Act \cite{euaiact2024} and the main papers behind our own methods (e.g.\ \cite{selvaraju2017gradcam, adebayo2018sanity, lewis2020rag}). Each passage has an identifier of the form \texttt{bibkey\#section}, so a citation in a report points to a reference of this document. Paraphrases are used instead of the original text because of copyright; additional documents (PDFs, PubMed abstracts) can be added with the ingestion tool, which splits them into passages of at most 160 words on sentence boundaries and keeps them locally.
+
+\paragraph{Retrievers.} The default retriever is BM25 \cite{robertson2009bm25} over stemmed, stop-word-filtered tokens:
+\begin{equation}
+\mathrm{score}(q, d) = \sum_{t \in q} \mathrm{IDF}(t)\,\frac{f(t,d)\,(k_1 + 1)}{f(t,d) + k_1\left(1 - b + b\,\frac{|d|}{\mathrm{avgdl}}\right)}, \qquad k_1 = 1.5,\; b = 0.75,
+\end{equation}
+where $f(t,d)$ is the frequency of term $t$ in passage $d$. It needs no model and no network, and it matches the exact terms of the guidelines (sizes, categories) well. A dense retriever (cosine similarity of sentence embeddings \cite{reimers2019sbert}) and a hybrid one that fuses both rankings with reciprocal rank fusion \cite{cormack2009rrf}, $\mathrm{RRF}(d) = \sum_{r} 1/(60 + \mathrm{rank}_r(d))$, are available as options.
+
+\subsection{Clinical reasoning and the report}
+
+\paragraph{Rule-based reasoner.} It encodes the size and type thresholds of the Fleischner guidelines (incidental nodules) and of Lung-RADS (screening) and retrieves the passage that states the applicable rule. The risk band is derived from the malignancy probability (low $< 0.25 \le$ intermediate $< 0.60 \le$ high) and is ``indeterminate'' when the malignancy head is not usable. It is deterministic and needs no external service, which makes it the reference and the fallback.
+
+\paragraph{LLM reasoner.} Claude (\texttt{claude-opus-5-5}) receives the findings and the retrieved passages and may call one tool, \texttt{search\_evidence}, at most four times, in a ReAct-style loop \cite{yao2023react}. Its answer must follow a JSON schema (summary, risk band, recommendations with citations, caveats, second-read flag) enforced by the API's structured outputs. The tool calls and the token usage are written to the trace. Only derived findings are sent to the API: no image, no identifier and no file path.
+
+\paragraph{Citation guard and report.} A recommendation is kept only if it cites at least one passage that the reasoner actually received; the others are removed and listed in the report, so a fabricated reference cannot reach the radiologist. The report contains the findings, the abstentions and their reasons, the recommendations with numbered references, quality checks (share of cited recommendations, share of valid citations and a lexical support score), the provenance of the run (model names and cards, retriever, corpus, reasoner, hash of the input) and the statement that it is a draft. Figure~\ref{fig:reportExample} shows an excerpt.
+
+\paragraph{Human review.} A saved draft is final only after a reviewer records a decision: \emph{accepted}, \emph{edited} (the edited recommendations are stored) or \emph{rejected} (a comment is required). The decision, the reviewer and the time are appended to the review log and to the trace of the run.
+
+\begin{figure}[htbp]
+\centering
+\begin{minipage}{0.94\textwidth}
+\scriptsize
+\begin{verbatim}
+## Imaging findings (Image Analysis Agent)
+- Malignancy probability: 0.95 (threshold 0.50, spread 0.06) -> above threshold
+- Model: demo-reader-attributes (NOT an image model) - DEMO MODE: unvalidated model
+## Virtual biopsy (Biomarker Agent)
+- EGFR: abstained - EGFR: no validation results for model 'prevalence-prior (no image information)'
+## Assessment (rule-based)              Risk band: high
+1. Solid incidental nodule of 9 mm: consider CT at 3 months, PET/CT or tissue sampling. [1]
+3. The virtual biopsy cannot be relied on for subtype, EGFR, KRAS, ALK; if malignancy is
+   confirmed, histology and molecular testing must be done on tissue, cytology or plasma. [3][4]
+### References
+[1] Fleischner 2017 - single solid nodule larger than 8 mm (macmahon2017fleischner).
+## Quality checks
+- Recommendations with a citation: 100%; valid citations: 100%; lexical support (proxy): 33%
+\end{verbatim}
+\end{minipage}
+\caption{Excerpt of a draft report (\texttt{python -m mosaic run LIDC-IDRI-0001\_nodule0 --diameter-mm 9 --risk high}) in demo mode, i.e.\ without the trained image models: the malignancy score comes from the readers' attributes and the report says so.}
+\label{fig:reportExample}
+\end{figure}
+
+%---------------------------------------------------------------------
+\section{Stage 3: imaging experiments -- methodology}
+\label{section:s3imaging}
+%---------------------------------------------------------------------
+
+The second round of imaging experiments addresses the limitations listed in Section~\ref{section:discussion} (a single small test split, noisy NSCLC patches, no transformer models) and the feedback on the Stage 2 presentation: check the NSCLC data and the number of CTs per patient, label the indeterminate LIDC nodules pessimistically, locate each lesion, compare the multi-task model with single-task models of the same architecture, attach the heads earlier or make them deeper, study a cross-talk architecture and check whether the MONAI ResNet is pre-trained on medical data. The code is in \texttt{app/mosaic/imaging}, and the experiments are run with the notebook \texttt{AML\_S3\_imaging.ipynb} on Colab.
+
+\paragraph{Data.} The experiments use the 459 LIDC-IDRI nodules of the 144 processed patients and the NSCLC-Radiogenomics patches of Stage 2. The corrected NSCLC extraction (described below) is implemented but has not been run yet, so the patches whose acquisition geometry is implausible (47) or that were cut at the border of the volume (17) are excluded from every task, which leaves 134 of the 198 patients. Preprocessing, crops and augmentation are those of Stage 2; the malignancy labels change as described below. Table~\ref{tab:s3data} summarises the data.
+
+\paragraph{Data audit.} We checked the scans and annotations behind the patches (Table~\ref{tab:s3audit}; metadata from the Imaging Data Commons index and the pylidc annotation database, no images downloaded):
+\begin{itemize}
+	\item \textbf{CTs per patient.} LIDC-IDRI has one CT per patient: 8 of the 1010 patients have two, and among the 144 processed patients only LIDC-IDRI-0132, for which the first scan is used. NSCLC-Radiogenomics does not: 182 of its 211 patients have two CT studies (the diagnostic chest CT and the CT of the PET/CT), and each study has several reconstructions, so a patient has 1 to 10 CT series (median 3). Among the 134 patients used here, 120 have two CT studies and 1 to 9 CT series (median 2). A patch must therefore be cut from the series its segmentation was drawn on, which the Stage 2 extraction did not ensure.
+	\item \textbf{Which segmentation.} 198 NSCLC patients have between one and six segmentations: the expert segmentations of the original collection (3D Slicer, ePAD) for 144 patients, an AI segmentation corrected by a reader for one, and, for the other 53, only the AI segmentation of the FDG-avid tumour on the CT of the PET/CT. The previous extraction used the first segmentation file it found. The new one (\texttt{NSCLC\_patches\_v3}) takes the expert segmentation when there is one, then the corrected one, then the AI ones, cuts the patch from the CT series that segmentation references and records the source and the tumour extent. It has not been run yet: the 134 patches used here come from the Stage 2 extraction, whose source was not recorded (Table~\ref{tab:s3nsclcSeg}). The spacing filter does not catch every wrong patch: the Grad-CAM inspection shows that at least 8 of them (AMC-010, -013, -020, -039, R01-105, -126, -134, -137) contain air or the scanner table instead of a tumour, and for these the models return saturated outputs (subtype probabilities of 0 or 1).
+	\item \textbf{Pessimistic labels.} A median malignancy rating of 3 means that the readers found the nodule indeterminate. Stage 2 left these nodules out (151 of 459). A screening aid should rather err towards follow-up, so a median of 3 or more now counts as malignant: 185 benign and 274 malignant nodules instead of 185 and 123. The class weight of the loss is recomputed on each training fold, and the main experiment is repeated with the Stage 2 rule as a sensitivity analysis (Table~\ref{tab:s3labelRule}).
+	\item \textbf{Where the lesion is.} For every LIDC nodule we compute from the readers' contours, with the same grouping of annotations as the patch extraction, the consensus region (voxels marked by at least half of the readers), its bounding box in millimetres, its volume and the largest axial diameter (mean over the readers) (\texttt{mosaic/imaging/geometry.py}). The patches are centred on this box, so its position in the crop is known. It is used to check whether the Grad-CAM maps point at the nodule, to define size subgroups, and by the agents, which now receive the diameter needed by the Fleischner and Lung-RADS rules, labelled as derived from the readers' contours.
+	\item \textbf{Nodule size and resampling.} The diameters range from 4.1 to 44.9~mm (median 8.8~mm; 65 nodules below 6~mm). Every box fits in the 64~mm patch and all but 3 in the 48~mm crop; 33 nodules (7\%) are larger than 32~mm and can be cut at the border by the random shifts of up to 8~mm used in training, whereas evaluation uses the centre crop. The original scans have an in-plane pixel size of 0.51--0.98~mm (median 0.74) and a slice spacing of 0.5--3.0~mm (median 2.5), so resampling to 1~mm slightly lowers the in-plane resolution, interpolates between slices and keeps the smallest nodule about 4 voxels wide. We do not downsample further, because a coarser grid would leave the smallest nodules only a few voxels wide; nor do we rescale each lesion to fill the crop, because that would remove its size, itself a predictor of malignancy. Tumours that exceed the crop are reported instead.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\caption{Data audit (IDC index and pylidc annotations).}
+\label{tab:s3audit}
+\footnotesize
+\begin{tabular}{lcc}
+\toprule
+\textbf{Measure} & \textbf{LIDC-IDRI} & \textbf{NSCLC-Radiogenomics} \\
+\midrule
+Patients in the collection / with patches / used & 1010 / 144 / 144 & 211 / 198 / 134 \\
+Patients with more than one CT & 8 (1 of the 144) & 182 (120 of the 134) \\
+CT series per patient, median (range) & 1 (1--2) & 3 (1--10); used: 2 (1--9) \\
+Lesion annotation & 1--4 readers' contours & 1--6 segmentations (SEG) \\
+Expert annotation available & all & 144 patients \\
+Nodules with 1 / 2 / 3 / $\geq$4 readers & 106 / 75 / 90 / 188 & -- \\
+Labels, median rating $<3$ / $=3$ / $>3$ & 185 / 151 / 123 & -- \\
+Diameter (mm), median (range) & 8.8 (4.1--44.9) & not recorded (Stage 2 extraction) \\
+Lesions larger than 32 / 48 / 64~mm & 33 / 3 / 0 & not recorded (Stage 2 extraction) \\
+In-plane pixel (mm), median (range) & 0.74 (0.51--0.98) & 0.98 (0.56--1.37) \\
+Slice spacing (mm), median (range) & 2.5 (0.5--3.0) & 2.5 (0.62--5.0) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Segmentation each NSCLC-Radiogenomics patch is centred on.}
+\label{tab:s3nsclcSeg}
+\footnotesize
+\IfFileExists{tables/s3_nsclc_segmentations.tex}{\input{tables/s3_nsclc_segmentations.tex}}{\todo{copy results\_s3/s3\_nsclc\_segmentations.tex to docs/tables/}}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Data used in the Stage 3 experiments.}
+\label{tab:s3data}
+\footnotesize
+\IfFileExists{tables/s3_data.tex}{\input{tables/s3_data.tex}}{\todo{run AML\_S3\_imaging.ipynb and copy results\_s3/s3\_data.tex to docs/tables/}}
+\end{table}
+
+\paragraph{Transformer encoders.} Both transformers share a convolutional stem (two $3\times3\times3$ convolutions, the second with stride 2, and a $3\times3\times3$ projection with stride 3) that turns the $48^3$ crop into $8^3 = 512$ tokens of dimension 192, a learned position embedding, 4 pre-norm transformer blocks with 4 heads and the mean of the tokens as the feature vector. Early convolutions make transformers easier to train \cite{xiao2021early}, which matters with a few hundred training nodules. The two models differ only in the attention:
+\begin{itemize}
+	\item \textbf{ViT 3D}: global multi-head self-attention between all 512 tokens \cite{dosovitskiy2021vit};
+	\item \textbf{Deformable ViT 3D}: 3D deformable attention adapted from DAT \cite{xia2022dat}. The queries $q = zW_q$ are computed from all tokens $z$; a light offset network $\theta$ (depthwise convolution, GELU, $1\times1\times1$ convolution) predicts, for each of $G = 4$ channel groups, an offset for each of the $P^3 = 64$ reference points $p$ of a uniform grid; the token features are sampled at the shifted positions with trilinear interpolation $\phi$, and the keys and values are computed from the samples:
+\begin{equation}
+\Delta p = s \tanh\big(\theta(q)\big), \quad \tilde{z} = \phi(z;\, p + \Delta p), \quad
+\mathrm{Attn}(z) = \mathrm{softmax}\!\left(\frac{q\,(\tilde{z}W_k)^{\top}}{\sqrt{d}}\right)\tilde{z}W_v,
+\end{equation}
+where $s$ bounds the offsets to two reference cells. The 512 queries attend to 64 positions instead of 512, and the positions can move towards the nodule border, where the spiculation and lobulation that are most associated with malignancy are found (Figure~\ref{fig:edaAttributes}). Both transformers have 2.27~M parameters, between the small CNN (0.88~M) and the ResNet-10 (14.36~M).
+\end{itemize}
+The transformers are trained with a lower learning rate ($10^{-4}$), stronger weight decay (0.05) and a 5-epoch linear warm-up; everything else is as in Stage 2. In the multi-task variants the four Stage 2 heads and the masked loss of Eq.~\eqref{eq:mtl} are placed on top of the encoder.
+
+\paragraph{Multi-task learning with the same architecture.} Stage 2 compared the multi-task model with single-task models of other architectures, so the effect of the tasks could not be separated from that of the network. Here every model uses the ResNet-10 encoder, the same folds, augmentation and optimiser, and the models differ only in the tasks they are trained on or in how the tasks share the network:
+\begin{itemize}
+	\item \textbf{single-task baselines}: the network trained only on malignancy, only on the 8 attributes, or only on subtype and biomarkers (the other heads receive no loss; without the malignancy task, early stopping uses the validation loss of the trained heads);
+	\item \textbf{all tasks}, the Stage 2 design: linear heads on the pooled output of the last stage and the loss of Eq.~\eqref{eq:mtl};
+	\item \textbf{MLP heads}: one hidden layer of 256 units with dropout for each task instead of a linear layer (14.89~M parameters instead of 14.36~M);
+	\item \textbf{multi-scale heads}: the heads receive the pooled outputs of the last three stages (128 + 256 + 512 = 896 features), so that tasks that depend on fine detail, such as the margin attributes, can use earlier, higher-resolution features and not only the last layer;
+	\item \textbf{cross-stitch} \cite{misra2016crossstitch}: two ResNet-10 columns, one for the LIDC tasks (malignancy, attributes) and one for the NSCLC tasks (subtype, biomarkers), joined after each of the four stages by a unit that mixes their feature maps channel by channel with learned weights,
+	\begin{equation}
+	\tilde{x}_A^{c} = \alpha_{AA}^{c}\, x_A^{c} + \alpha_{AB}^{c}\, x_B^{c}, \qquad \tilde{x}_B^{c} = \alpha_{BA}^{c}\, x_A^{c} + \alpha_{BB}^{c}\, x_B^{c},
+	\label{eq:crossStitch}
+	\end{equation}
+	initialised at $\alpha_{AA} = \alpha_{BB} = 0.9$ and $\alpha_{AB} = \alpha_{BA} = 0.1$ (28.72~M parameters). Instead of sharing the whole encoder, the network learns how much the two task groups exchange (``cross-talk''); the learned weights are reported.
+\end{itemize}
+Malignancy is compared with a paired bootstrap of the AUC difference against the malignancy-only network, and the attributes with a paired bootstrap of the per-case mean absolute error against the attributes-only network.
+
+\paragraph{Pre-training.} MONAI's \texttt{resnet10}, used since Stage 2, is not pre-trained: its \texttt{pretrained} argument defaults to false, so our ResNet was trained from scratch on a few hundred nodules. MONAI can load the MedicalNet weights \cite{chen2019med3d}, a 3D ResNet-10 pre-trained in Med3D for segmentation on 23 medical CT and MR datasets. We fine-tune the same network from this initialisation, for malignancy alone and with all tasks, and compare it with the training from scratch.
+
+\paragraph{Validation protocol.} All models are evaluated with 5-fold cross-validation, stratified and grouped by patient, with identical folds for all models: the folds are made once on the whole table, so a patient is in the same fold for every model, including those trained on a subset of the tasks, which simply ignore the rows without a label for their tasks. For each fold, the remaining patients are split again into training and validation sets; the model is trained with early stopping on the validation AUC, the decision threshold is chosen on the validation set (Youden's $J$), and the held-out patients are predicted with 20 Monte Carlo dropout passes \cite{gal2016dropout}, whose mean is the probability and whose standard deviation is the uncertainty used by the agents. Every labelled case is thus predicted exactly once by a model that never saw its patient. We report the AUC of the pooled out-of-fold predictions with a 1000-sample bootstrap confidence interval, the mean and standard deviation of the AUC over the folds, and the other Stage 2 metrics; the models are compared with a paired bootstrap of the AUC difference on the same cases. For the virtual biopsy, pooling the folds means that all labelled NSCLC patients are used for evaluation (e.g.\ all EGFR-positive patients instead of 4). LIDC nodules without a malignancy label are never used to train the single-task models and receive the average prediction of the five fold models, so that the app has a prediction for every case.
+
+\paragraph{Uncertainty, subgroups and explanations.} We test whether the uncertainty is higher on the errors (AUROC of the standard deviation for detecting an error) and how the AUC changes when the most uncertain cases are deferred to the radiologist (referral curve). As LIDC-IDRI has no demographic data, the subgroup analysis uses the slice spacing of the original scan, the nodule diameter (the Fleischner size bands $<6$, 6--8 and $\geq 8$~mm), the nodule type (solid, part-solid, ground-glass, from the readers' texture rating) and the number of readers behind the label. The Grad-CAM maps are checked in two ways: the share of the map inside the nodule box, compared with that of a randomly initialised network and with the share of a uniform map (the box volume), and the model randomisation test of \cite{adebayo2018sanity}, in which a high correlation between the maps of the trained and of the random network would mean that the map reflects the image rather than the model.
+
+%---------------------------------------------------------------------
+\section{Stage 3: numerical validation}
+\label{section:s3results}
+%---------------------------------------------------------------------
+
+\subsection{Evidence retrieval}
+
+The retriever is evaluated on 28 questions written by the team, each labelled with the passages that answer it (31 relevant passages in total), with Recall@$k$, nDCG@$k$ and the mean reciprocal rank (Table~\ref{tab:rag}; \texttt{python -m mosaic.rag.evaluate}). BM25 places a relevant passage first for 75\% of the questions and finds 94.6\% of the relevant passages in the top 3, which is enough for the agents, which use the top 3. The benchmark is small and was written by the same team as the corpus, so the questions share its vocabulary; these values are an optimistic upper bound and must be confirmed on questions written independently (e.g.\ by a clinician).
+
+\begin{table}[htbp]
+\centering
+\caption{Retrieval on the 28 labelled questions (30-passage seed corpus).}
+\label{tab:rag}
+\footnotesize
+\begin{tabular}{lccccccc}
+\toprule
+\textbf{Retriever} & \textbf{Recall@1} & \textbf{Recall@3} & \textbf{Recall@5} & \textbf{nDCG@1} & \textbf{nDCG@3} & \textbf{nDCG@5} & \textbf{MRR@5} \\
+\midrule
+BM25   & 0.696 & 0.946 & 0.946 & 0.750 & 0.854 & 0.854 & 0.839 \\
+Dense  & \multicolumn{7}{c}{\todo{\texttt{python -m mosaic.rag.evaluate --dense} (needs sentence-transformers)}} \\
+Hybrid & \multicolumn{7}{c}{\todo{same command}} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Behaviour of the agent system}
+
+Table~\ref{tab:agentsBatch} summarises a run of the system on 40 LIDC-IDRI cases (\texttt{python -m mosaic batch --n 40}). This run uses the demo stand-in models, so it evaluates the behaviour of the agents (citations, abstention, robustness), not the diagnostic accuracy. All recommendations cite a passage the reasoner received, the citation guard had nothing to remove and no run failed. The virtual biopsy was skipped for the 31 nodules with a low malignancy score, and in the 9 cases where it ran, all four heads abstained, as required by the policy with the Stage 2 results. The lexical support score is a strict proxy (share of the recommendation's content words found in the cited passages); it is reported, but not used as a measure of correctness.
+
+With the Stage 3 predictions and model cards (\texttt{--predictions data/predictions\_s3.csv}), the behaviour changes as the policy requires: the cross-validated malignancy model of the app (ResNet-10, AUC 0.629 [0.578, 0.680] with the pessimistic labels) is below the threshold of 0.70, so the image agent withholds its probability, the reasoner returns the ``indeterminate'' risk band for all 40 cases and recommends a radiologist's assessment with the applicable guideline passages, and the biomarker agent runs for every case but all its heads abstain. The system thus refuses to give a risk estimate that its validation does not support, instead of reporting a weak model's output.
+
+\begin{table}[htbp]
+\centering
+\caption{System-level behaviour on 40 LIDC-IDRI cases (rule-based reasoner): with the demo models (top) and with the cross-validated Stage 3 models (bottom).}
+\label{tab:agentsBatch}
+\footnotesize
+\begin{tabular}{lc}
+\toprule
+\textbf{Measure} & \textbf{Value} \\
+\midrule
+Recommendations per case (mean) & 1.35 \\
+Recommendations with a citation & 100\% \\
+Valid citations (passage was retrieved) & 100\% \\
+Lexical support of the recommendations (mean) & 0.867 \\
+Recommendations removed by the citation guard & 0 \\
+Runs with an error & 0 \\
+Risk bands (low / intermediate / high) & 31 / 4 / 5 \\
+Virtual biopsy skipped (low malignancy score) & 31 \\
+Cases where every biomarker head abstained & 9 of 9 \\
+\midrule
+\multicolumn{2}{l}{\textit{With the Stage 3 models (\texttt{--predictions data/predictions\_s3.csv})}} \\
+Risk bands & indeterminate in 40 of 40 \\
+Recommendations per case (mean) / with a valid citation & 3 / 100\% \\
+Cases where every biomarker head abstained & 40 of 40 \\
+Runs with an error & 0 \\
+\midrule
+With the Claude reasoner (\texttt{--reasoner claude}) & \todo{billed API calls: run on a small sample} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Imaging results}
+
+\begin{table}[htbp]
+\centering
+\caption{Malignancy, 5-fold patient-level cross-validation (pooled out-of-fold predictions; fold AUC: mean $\pm$ standard deviation over the folds; $\Delta$AUC: paired bootstrap against the small 3D CNN). Inference time for one patch, without MC dropout.}
+\label{tab:cvMalignancy}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\IfFileExists{tables/s3_malignancy_cv.tex}{\input{tables/s3_malignancy_cv.tex}}{\todo{copy results\_s3/s3\_malignancy\_cv.tex to docs/tables/}}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Sensitivity to the label rule: malignancy AUC of the same models with the indeterminate nodules (median rating 3) labelled malignant or left out. The two columns are computed on different case sets.}
+\label{tab:s3labelRule}
+\footnotesize
+\IfFileExists{tables/s3_label_rule_auc.tex}{\input{tables/s3_label_rule_auc.tex}}{\todo{run the notebook with both label rules and copy results\_s3/s3\_label\_rule\_auc.tex to docs/tables/}}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{The indeterminate nodules in the out-of-fold predictions of the two runs (\texttt{python -m mosaic.imaging.label\_check}). AUC on the 308 nodules whose label is the same under both rules (95\% CI: bootstrap over patients); AUC for separating the rating-3 nodules from the benign and from the malignant ones; mean predicted probability by median rating. In the run with the Stage 2 labels, the rating-3 nodules were never used for training and are predicted by the five fold models.}
+\label{tab:s3labelClear}
+\footnotesize
+\IfFileExists{tables/s3_label_rule_clear.tex}{\resizebox{\textwidth}{!}{\input{tables/s3_label_rule_clear.tex}}}{\todo{run python -m mosaic.imaging.label\_check}}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\IfFileExists{Fig/s3/cv_malignancy_roc_calibration.pdf}{\includegraphics[width=\textwidth]{Fig/s3/cv_malignancy_roc_calibration.pdf}}{\todo{copy figures\_s3/cv\_malignancy\_roc\_calibration.pdf to docs/Fig/s3/}}
+\caption{Pooled out-of-fold ROC curves (left), reliability diagram (centre) and AUC of each fold (right).}
+\label{fig:cvRoc}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\IfFileExists{Fig/s3/cv_training_curves.pdf}{\includegraphics[width=\textwidth]{Fig/s3/cv_training_curves.pdf}}{\todo{copy figures\_s3/cv\_training\_curves.pdf to docs/Fig/s3/}}
+\caption{Validation AUC during training, one line per fold (pessimistic labels).}
+\label{fig:cvTraining}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{Multi-task learning with the same ResNet-10, 5-fold cross-validation (pooled out-of-fold predictions). $\Delta$AUC: paired bootstrap against the malignancy-only network; $\Delta$MAE: mean absolute error over the 8 attributes, paired bootstrap against the attributes-only network (negative = better).}
+\label{tab:s3mtl}
+\footnotesize
+\IfFileExists{tables/s3_mtl_comparison.tex}{\resizebox{\textwidth}{!}{\input{tables/s3_mtl_comparison.tex}}}{\todo{copy results\_s3/s3\_mtl\_comparison.tex to docs/tables/}}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Cross-stitch network: mean weight each column gives to the other column's features after each stage ($\alpha_{AB}$, $\alpha_{BA}$ of Eq.~\eqref{eq:crossStitch}; initial value 0.1, 0 = separate networks), averaged over channels and folds.}
+\label{tab:s3crossStitch}
+\footnotesize
+\IfFileExists{tables/s3_cross_stitch.tex}{\input{tables/s3_cross_stitch.tex}}{\todo{copy results\_s3/s3\_cross\_stitch.tex to docs/tables/}}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Virtual biopsy of the models with subtype and biomarker heads, 5-fold cross-validation (pooled out-of-fold predictions).}
+\label{tab:cvMultitask}
+\footnotesize
+\IfFileExists{tables/s3_multitask_cv.tex}{\resizebox{\textwidth}{!}{\input{tables/s3_multitask_cv.tex}}}{\todo{copy results\_s3/s3\_multitask\_cv.tex to docs/tables/}}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{MC-dropout uncertainty: detection of errors and effect of deferring the most uncertain 20\% of the cases.}
+\label{tab:cvUncertainty}
+\footnotesize
+\IfFileExists{tables/s3_uncertainty_cv.tex}{\input{tables/s3_uncertainty_cv.tex}}{\todo{copy results\_s3/s3\_uncertainty\_cv.tex to docs/tables/}}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\IfFileExists{Fig/s3/cv_referral_curve.pdf}{\includegraphics[width=0.6\textwidth]{Fig/s3/cv_referral_curve.pdf}}{\todo{copy figures\_s3/cv\_referral\_curve.pdf to docs/Fig/s3/}}
+\caption{Referral curve: AUC of the cases that remain after deferring the most uncertain ones to the radiologist.}
+\label{fig:cvReferral}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{Subgroups, model used by the app (out-of-fold predictions).}
+\label{tab:cvSubgroups}
+\footnotesize
+\IfFileExists{tables/s3_subgroups.tex}{\input{tables/s3_subgroups.tex}}{\todo{copy results\_s3/s3\_subgroups.tex to docs/tables/}}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\IfFileExists{Fig/s3/gradcam_deformable_vit_3d.pdf}{\includegraphics[width=\textwidth]{Fig/s3/gradcam_deformable_vit_3d.pdf}}{\todo{copy figures\_s3/gradcam\_deformable\_vit\_3d.pdf to docs/Fig/s3/}}
+\caption{Grad-CAM of the deformable transformer on held-out nodules; white crosses: positions sampled by the last attention layer (within $\pm 6$ slices of the central slice).}
+\label{fig:cvGradcam}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\IfFileExists{Fig/s3/gradcam_resnet_10_3d.pdf}{\includegraphics[width=\textwidth]{Fig/s3/gradcam_resnet_10_3d.pdf}}{\todo{copy figures\_s3/gradcam\_resnet\_10\_3d.pdf to docs/Fig/s3/}}
+\caption{Grad-CAM of the ResNet-10 (the model of the app) on held-out nodules, central axial slice; probability and MC-dropout standard deviation above each case.}
+\label{fig:cvGradcamResnet}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{Grad-CAM checks: Spearman correlation between the maps of the trained and of a randomly initialised network (model randomisation test \cite{adebayo2018sanity}), and share of the map inside the nodule box for the trained network, the random network and a uniform map.}
+\label{tab:cvSanity}
+\footnotesize
+\IfFileExists{tables/s3_gradcam_sanity.tex}{\input{tables/s3_gradcam_sanity.tex}}{\todo{copy results\_s3/s3\_gradcam\_sanity.tex to docs/tables/}}
+\end{table}
+
+\paragraph{The label rule dominates the results.} With the pessimistic labels, the best malignancy model reaches an AUC of 0.629 [0.578, 0.680] (ResNet-10, Table~\ref{tab:cvMalignancy}); with the Stage 2 rule, the same models and folds reach 0.906 [0.867, 0.943] (small CNN) and 0.885 [0.840, 0.927] (ResNet-10, Table~\ref{tab:s3labelRule}). The two columns are computed on different cases, so Table~\ref{tab:s3labelClear} compares both runs on the 308 nodules whose label is the same under both rules: training with the pessimistic labels lowers the AUC on these unambiguous nodules from 0.885 to 0.758 (ResNet-10) and from 0.906 to 0.690 (small CNN). The reason is visible in the same table: no model separates the rating-3 nodules from the benign ones (AUC 0.49--0.59), and the models trained without them give them almost the same probability as the benign nodules (0.36 against 0.31 for the ResNet-10, 0.76 for the malignant ones). For the image models, the indeterminate nodules look benign, so labelling them malignant makes 151 of the 274 positive labels contradict the image, which also blurs the boundary between the clear cases. Being cautious is therefore better done at the decision step (a lower threshold, a referral of the indeterminate predictions to a radiologist, the Lung-RADS category 3 follow-up) than in the training labels. This is a property of the LIDC-IDRI ratings, which are radiologists' opinions and not pathology: a rating of 3 records the reader's uncertainty, not an image feature.
+
+\paragraph{Architectures.} No architecture differs from the small 3D CNN beyond the confidence interval of the paired difference (Table~\ref{tab:cvMalignancy}): the ResNet-10 is $+0.038$ [$-0.023$, $+0.100$] and the most stable across folds (0.652 $\pm$ 0.030 against 0.597 $\pm$ 0.088), so it is the model used by the app. With the Stage 2 labels, the cross-validation confirms the Stage 2 result on five times more test cases (0.906 against 0.922 on 66 nodules, with an interval half as wide), and the ResNet-10 is not better than the small CNN ($-0.021$ [$-0.047$, $+0.004$]). The transformers are clearly worse with the clean labels ($-0.21$ and $-0.28$), and in the main run their validation AUC stays between 0.45 and 0.6 for most folds (Figure~\ref{fig:cvTraining}): with about 290 training nodules per fold they do not learn a useful representation, despite the convolutional stem. Deformable attention does not help either: 0.547 against 0.538 for global attention with the pessimistic labels and 0.624 against 0.699 with the Stage 2 labels, at the same number of parameters and 1.7 times the inference time (4.1 against 2.4~ms). The models are reasonably calibrated (ECE 0.06--0.09, Figure~\ref{fig:cvRoc}). The model of the app was selected on the same cross-validation, so its estimate is slightly optimistic.
+
+\paragraph{Multi-task learning with the same architecture.} With the same ResNet-10 and the same folds, training on all tasks lowers the malignancy AUC compared with the malignancy-only network for every way of sharing ($-0.047$ to $-0.063$; the intervals just include 0) and clearly worsens the attributes: the mean absolute error rises from 0.55 (attributes only) to 0.69 with the Stage 2 design ($+0.13$ [$+0.12$, $+0.15$], Table~\ref{tab:s3mtl}). The way the heads are attached matters: MLP heads and multi-scale heads halve this loss ($+0.05$ [$+0.03$, $+0.06$] for both) and are slightly better for malignancy (0.578 and 0.580 against 0.564), so heavier heads and earlier features reduce the interference between the tasks without removing it. The NSCLC tasks go the other way: the network trained only on subtype and biomarkers is at chance level (balanced accuracy 0.430, EGFR 0.364), and every multi-task variant is better on at least one of them (best: EGFR 0.629 [0.519, 0.732] with multi-scale heads, subtype 0.464 with cross-stitch), consistent with the 134 NSCLC patches being too few, and partly wrong, to train an encoder alone. The cross-stitch units did not learn to exchange more or less than they started with: the weight given to the other column stays at 0.099--0.101 at every stage and in every fold (Table~\ref{tab:s3crossStitch}), so the network behaves like two separate ResNets with a fixed 10\% mix. Misra et al.\ train these units with a larger learning rate than the rest of the network \cite{misra2016crossstitch}; with the same rate and weight decay as the convolutions, as here, they hardly move. The cross-stitch network doubles the parameters (28.7~M) without a gain on any task.
+
+\paragraph{Pre-training.} The MedicalNet initialisation does not improve malignancy alone (0.609 against 0.626, $-0.017$ [$-0.088$, $+0.051$]), but it makes the multi-task model less harmful: with all tasks, it loses $-0.022$ AUC and $+0.08$ MAE compared with the single-task networks, against $-0.063$ and $+0.13$ for the training from scratch. MedicalNet was trained for segmentation on whole volumes normalised differently from our lung-window patches, which may explain why its features help the shared encoder more than the single malignancy task.
+
+\paragraph{Virtual biopsy.} No subtype or biomarker head passes the policy of Eq.~\eqref{eq:policy} (Table~\ref{tab:cvMultitask}). EGFR is the only marker with an interval above chance (multi-scale heads, 0.629 [0.519, 0.732]), but below the 0.70 required; KRAS stays at 0.40--0.47; ALK has two positive patients, so its AUC cannot be interpreted; the best subtype balanced accuracy is 0.53 (deformable transformer, below 0.60). With all labelled patients pooled the estimates are more stable than in Stage 2 (103 patients for EGFR instead of 23), but the patches are still those of the Stage 2 extraction, at least 8 of which do not contain the tumour. These results probably underestimate what the data allow, until the corrected extraction is used.
+
+\paragraph{Uncertainty.} The MC-dropout standard deviation is only weakly related to the errors (AUROC 0.46--0.59, Table~\ref{tab:cvUncertainty}; for the ResNet-10, 0.053 on the errors against 0.048 on the correct cases), and almost no prediction exceeds the referral threshold of 0.15. Deferring the 20\% most uncertain cases raises the AUC of the ResNet-10 from 0.629 to 0.637, and deferring half of them to 0.66 (Figure~\ref{fig:cvReferral}). The uncertainty is therefore useful to order the cases for a second read, but not as a reliable flag on its own, and the threshold of 0.15 is too high for these models.
+
+\paragraph{Subgroups.} Two subgroups are clearly worse (Table~\ref{tab:cvSubgroups}). Nodules below 6~mm have an AUC of 0.382 [0.234, 0.535], below chance: the patch shows little of them, and with the pessimistic rule 23 of the 65 are labelled malignant, although below 6~mm the Fleischner guidelines recommend no routine follow-up for a low-risk patient \cite{macmahon2017fleischner}. Nodules rated by a single reader have an AUC of 0.372 [0.269, 0.486], against 0.695 [0.621, 0.764] for those rated by three or more: a label given by one radiologist is noisier, and these are nodules that the other readers did not mark as nodules of 3~mm or more. The slice spacing (0.601 below 2~mm, 0.645 above) and the nodule type (solid 0.637, part-solid 0.640, ground-glass 0.537 with 27 nodules) have overlapping intervals.
+
+\paragraph{Grad-CAM.} The maps of the trained networks are not more concentrated on the nodule than chance (Table~\ref{tab:cvSanity}): the share of the map inside the nodule box is 0.05--0.09 for the trained models, 0.05--0.11 for a random network and 0.057 for a uniform map. The ResNet-10 often puts its largest values near the border of the crop, away from the nodule (Figure~\ref{fig:cvGradcamResnet}); the transformers are slightly above the uniform share (0.093 and 0.081). The maps pass the model randomisation test (Spearman correlation with the maps of the random network 0.08--0.19), so they depend on the trained weights, but they do not show that the models look at the nodule. Together with the low AUC, this suggests that with the pessimistic labels the networks rely partly on the context of the patch. The app shows the map as supporting information only, which these results justify.
+
+\section{Stage 3: discussion}
+\label{section:s3discussion}
+
+\paragraph{Agents.} The system meets its design goals on the behaviour that can be measured: every recommendation is grounded in a retrieved guideline passage, fabricated citations are removed before they reach the radiologist, and heads without evidence of validity abstain instead of reporting a number. With the cross-validated Stage 3 models this last property decides the output: no head reaches the policy, so every case receives the ``indeterminate'' band and guideline-based recommendations, which is the intended behaviour but leaves the radiologist without a risk estimate. The fixed orchestration is less flexible than an LLM planner, but every run follows the same steps and can be audited; the LLM is confined to the step where it adds value and can be replaced by the deterministic reasoner.
+
+\paragraph{Limitations.} (1) The retrieval benchmark and the corpus were written by the same team; (2) the corpus contains paraphrases, not the full guidelines, and must be checked by a clinician; (3) the lexical support score does not measure whether a recommendation is correct; the LLM judge (\texttt{ClaudeSupportJudge}) or a manual review is needed; (4) the Claude reasoner has been tested with a simulated client, and its evaluation on real cases is billed and still has to be run; (5) for LIDC-IDRI cases the nodule size now comes from the readers' contours (mean of their largest axial diameters), not from a measurement by the system, and for a new scan it must still be entered by the user; (6) the thresholds of the reliability policy are design choices, not validated values. For the imaging models: (7) the NSCLC patches are still those of the Stage 2 extraction, some of which miss the tumour, so the virtual biopsy results probably underestimate what the data allow; (8) only 144 of the 1010 LIDC-IDRI patients are used, and the malignancy labels are radiologists' ratings, not pathology; (9) with the pessimistic labels no malignancy model reaches the AUC required by the policy, so the app currently abstains on every case; with the Stage 2 labels the small CNN and the ResNet-10 would pass it, which is the main argument for training on the unambiguous nodules and applying caution at the decision step; (10) the cross-stitch units were trained with the learning rate of the network and did not move from their initial value, so the cross-talk architecture has not been tested with the setting recommended by its authors; (11) the model of the app is selected on the same cross-validation that estimates its performance.
+
+\paragraph{Next steps.} Run the corrected NSCLC extraction and repeat the virtual biopsy experiments; train the malignancy model on the nodules with an unambiguous rating and express the caution through the decision threshold and the referral of indeterminate cases, evaluated on all 459 nodules; train the cross-stitch units with a larger learning rate; process more LIDC-IDRI patients.
+
+
 %=====================================================================
 \chapter{Governance aspects}
 \label{chapter:governance}
 %=====================================================================
 
-\textit{To be completed in the next stages: ethics, fairness, agency, architecture and accountability of the system.}
+The system makes suggestions about a possible cancer, so the question of who is responsible for a decision, and on what basis, is part of its design and not an afterthought. This chapter describes the measures implemented in Stage 3 and what is still missing for clinical use.
 
 \section{Ethics}
+
+\paragraph{Intended use.} Mosaic of Evidence is a research prototype that supports a radiologist in the assessment of a lung nodule; it is not a medical device and is not intended for patients. Every report is a draft that states this, and it becomes final only after a radiologist accepts, edits or rejects it (Section~\ref{section:s3agents}). The system never gives a diagnosis: it reports probabilities, their uncertainty and the guideline recommendation that applies.
+
+\paragraph{Harm.} The two main risks are a false reassurance for a malignant nodule and an unnecessary invasive procedure for a benign one. The system reduces them by showing the uncertainty, by asking for a second read when the prediction is uncertain or close to the threshold, and by recommending only actions taken from the guidelines, with their source. The virtual biopsy is the most sensitive part: a wrong EGFR prediction could delay molecular testing. For this reason the biomarker heads abstain unless their validation is convincing, and the report always states that the treatment decision requires tissue- or plasma-based testing \cite{lindeman2018molecular}.
+
+\paragraph{Data.} The project uses only public, de-identified collections (LIDC-IDRI, NSCLC-Radiogenomics) under their TCIA data usage policies. The malignancy labels of LIDC-IDRI are radiologists' opinions, not pathology results, which limits what the models can learn and is stated in every report. When the Claude reasoner is used, only derived findings (probabilities, attribute ratings, the clinical context) are sent to the API; no image, no case identifier and no file path leaves the machine (data minimisation, tested in \texttt{test\_agents.py}). The knowledge base contains paraphrases written by the team instead of copies of the guidelines.
+
 \section{Fairness}
+
+\paragraph{What the data allow.} The LIDC-IDRI metadata we use contain no age, sex or ethnicity, so the malignancy models cannot be evaluated across demographic groups. The NSCLC-Radiogenomics clinical file does contain them, but with about 160 labelled patients and a few dozen positives per biomarker, per-group estimates would not be interpretable. Both collections are small and come from a limited number of institutions, so the models must not be assumed to work equally well on other populations or scanners. What can be measured are technical and clinical subgroups: the scans differ in slice spacing (0.5 to 3.0~mm) and the nodules in type (solid, part-solid, ground-glass), and both affect what a 3D model sees. The performance in these subgroups is reported in Table~\ref{tab:cvSubgroups}. The slice spacing and the nodule type do not change the AUC beyond the confidence intervals, but the model is below chance for nodules under 6~mm (AUC 0.38, 65 nodules) and for nodules rated by a single radiologist (0.37, 106 nodules), against 0.70 when three or more radiologists agree on the rating. The smallest nodules and the least certain labels are thus where the model must not be trusted; as the guidelines manage nodules below 6~mm by size and risk factors, the recommendation for them should rest on the guideline rule rather than on the model's probability.
+
+\paragraph{Imbalance.} The classes are imbalanced (malignancy 60\% positive with the pessimistic labels and 40\% with the Stage 2 rule; EGFR about 29\%, KRAS 19\%, ALK 2\% of the labelled NSCLC patients used). The losses use class weights, the subtype head is evaluated with the balanced accuracy, and the reliability policy refuses to use a head evaluated on fewer than 10 positive cases, so that a rare class cannot be reported with a misleading AUC.
+
 \section{Agency}
+
+\paragraph{What the agents may do.} The agents may only read: the CT patch, the model outputs, the model cards and the knowledge base. The only tool of the LLM is a read-only search over the knowledge base, limited to four calls per case. No agent can order an examination, contact anyone, modify a record or finalise a report. The order of the agents is fixed in code; the LLM does not decide which agents run.
+
+\paragraph{Abstention.} Every prediction head decides whether it may answer, according to the policy of Eq.~\eqref{eq:policy}, and reports why it abstains. The reasoner returns an ``indeterminate'' risk band when the malignancy model is not validated, requests a second read for uncertain predictions, and is replaced by the deterministic reasoner if the LLM fails, refuses or returns an invalid answer. A recommendation without a valid citation is removed. The system therefore degrades to ``less information'' rather than to ``wrong information''.
+
+\paragraph{Human oversight.} The radiologist sees the probability with its uncertainty, the Grad-CAM map, the abstentions, the evidence behind each recommendation and the quality checks, and records a decision. An edited or rejected report keeps the reviewer's text or comment, which can later be used to find systematic errors.
+
 \section{Architecture}
+
+The architecture (Figure~\ref{fig:agents}) separates the three kinds of components behind explicit interfaces: imaging models, evidence retrieval and reasoning. This has three consequences for governance: (1) a component can be replaced or updated without changing the others, and its model card goes with it; (2) the core of the system (agents, retrieval, rule-based reasoning, report) uses only the Python standard library and runs without a GPU, a network connection or an external service, so the prediction models are the only part that needs a GPU to train; (3) failures are contained: an agent error is logged and the run continues without its output. The orchestration is deterministic and the LLM output is constrained by a JSON schema and by the citation guard. The imaging models run on Colab, and their out-of-fold predictions are exported to a file that the application reads, so the predictions shown in the app for the study cases are exactly the ones that were evaluated.
+
 \section{Accountability}
+
+\paragraph{Traceability.} Every run writes a trace (one JSON line per step: agent, event, model, probability, abstentions, tool calls, LLM token usage, duration), the report and the input, together with a hash of the input patch. The report includes the provenance of the run: system version, model names and the source of their validation results, retriever, corpus size and reasoner. Reviews are appended to a separate log with the reviewer's name, the decision, the comment and the time.
+
+\paragraph{Reproducibility.} The experiments use fixed seeds and patient-level folds that are identical for all models; the fold assignment of every case, the training curves and the weights of every fold model are saved, and the tables of the report are generated by the notebook rather than copied by hand. The unit tests check the guarantees of the system (no patient in two splits, every case predicted once, values of unusable heads withheld, fabricated citations removed, no identifier sent to the API).
+
+\paragraph{Regulation.} Software that supports diagnosis is a medical device under the EU Medical Device Regulation, and an AI system that is such a device and requires a third-party conformity assessment is classified as high-risk by the EU AI Act \cite{euaiact2024}. The prototype addresses some of the obligations of high-risk systems: record keeping (logs of every run, Art.~12), transparency towards the user (model cards, uncertainty, sources and limitations in the report, Art.~13) and human oversight (mandatory review, abstention, Art.~14). It does not address the others: a risk management system, data governance on representative clinical data, a clinical validation, post-market monitoring and the conformity assessment itself.
+
+\paragraph{Responsibilities.} Within the team, each member is responsible for one part and for its tests: the imaging models and experiments (L.B.), the knowledge base and retrieval (T.B.), and the agents, the orchestration and the application (P.D.). The clinical responsibility for a report always remains with the radiologist who signs it.
 
 
 %=====================================================================

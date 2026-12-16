@@ -1,0 +1,58 @@
+{
+  "model_name": "ResNet-10 3D [attributes only] (Stage 3 CV)",
+  "arch": "ResNet-10 3D",
+  "multitask": true,
+  "tasks": [
+    "attr"
+  ],
+  "label_rule": "pessimistic",
+  "config": {
+    "epochs": 60,
+    "batch_size": 16,
+    "lr": 0.0003,
+    "weight_decay": 0.0001,
+    "warmup_epochs": 0,
+    "patience": 15,
+    "folds": 5,
+    "seed": 42,
+    "mc_samples": 20,
+    "n_bootstrap": 1000,
+    "num_workers": 2,
+    "amp": true
+  },
+  "n_cases": 459,
+  "n_patients": 144,
+  "n_ensemble_only": 134,
+  "fold_thresholds": [
+    NaN,
+    NaN,
+    NaN,
+    NaN,
+    NaN
+  ],
+  "train_time_s": [
+    193.2203528881073,
+    138.04323267936707,
+    115.91612005233765,
+    214.89306020736694,
+    196.74257373809814
+  ],
+  "aux": {
+    "attribute_MAE": {
+      "subtlety": 0.690720220398193,
+      "internalStructure": 0.07534715067933413,
+      "calcification": 0.4428884963324387,
+      "sphericity": 0.6115946359710582,
+      "margin": 0.820340794104117,
+      "lobulation": 0.5403666190505461,
+      "spiculation": 0.5752575324598048,
+      "texture": 0.6639198703530395
+    }
+  },
+  "complexity": {
+    "params_M": 14.364115,
+    "GFLOPs": 15.11122432,
+    "inference_ms": 7.337442700008978,
+    "inference_ms_mc": 146.74885400017956
+  }
+}
