@@ -1,0 +1,28 @@
+{"query": "follow-up interval for an incidental solid nodule of 7 mm in a low-risk patient", "relevant": ["macmahon2017fleischner#solid-6-8"]}
+{"query": "incidental 4 mm solid pulmonary nodule, is follow-up needed", "relevant": ["macmahon2017fleischner#solid-lt6"]}
+{"query": "management of a 12 mm solid incidental nodule: PET/CT or biopsy", "relevant": ["macmahon2017fleischner#solid-gt8"]}
+{"query": "several small solid nodules found incidentally on CT", "relevant": ["macmahon2017fleischner#multiple-solid"]}
+{"query": "persistent part-solid nodule with a solid component, how suspicious", "relevant": ["macmahon2017fleischner#subsolid"]}
+{"query": "ground-glass opacity 8 mm follow-up schedule", "relevant": ["macmahon2017fleischner#subsolid"]}
+{"query": "which patients are excluded from the Fleischner recommendations", "relevant": ["macmahon2017fleischner#scope"]}
+{"query": "what makes a patient high risk for lung cancer: smoking, family history, asbestos", "relevant": ["macmahon2017fleischner#risk-factors"]}
+{"query": "screening low-dose CT nodule category with 6 month follow-up", "relevant": ["acr2022lungrads#cat3"]}
+{"query": "Lung-RADS suspicious nodule 3 month low-dose CT", "relevant": ["acr2022lungrads#cat4a"]}
+{"query": "very suspicious screening nodule larger than 15 mm, tissue sampling", "relevant": ["acr2022lungrads#cat4b"]}
+{"query": "benign appearing screening nodule continue annual screening", "relevant": ["acr2022lungrads#cat2"]}
+{"query": "spiculated nodule upgraded category 4X", "relevant": ["acr2022lungrads#cat4b"]}
+{"query": "should screening findings use Lung-RADS or Fleischner", "relevant": ["acr2022lungrads#scope", "macmahon2017fleischner#scope"]}
+{"query": "risk calculator for nodule malignancy probability using age sex emphysema upper lobe", "relevant": ["mcwilliams2013brock#predictors"]}
+{"query": "false positive rate of CT screening and mortality reduction", "relevant": ["nlst2011#mortality"]}
+{"query": "radiologists disagree on malignancy rating of the same nodule", "relevant": ["armato2011lidc#variability"]}
+{"query": "meaning of lobulation spiculation and margin attributes", "relevant": ["armato2011lidc#attributes"]}
+{"query": "is EGFR and ALK testing required for advanced adenocarcinoma", "relevant": ["lindeman2018molecular#testing"]}
+{"query": "can imaging replace molecular testing to select targeted therapy", "relevant": ["lindeman2018molecular#not-imaging", "wang2019egfr#radiogenomics"]}
+{"query": "predicting EGFR mutation from CT with deep learning", "relevant": ["wang2019egfr#radiogenomics"]}
+{"query": "ground-glass nodule adenocarcinoma in situ minimally invasive", "relevant": ["travis2015who#adenocarcinoma-spectrum"]}
+{"query": "squamous cell carcinoma central location smoking diagnosis on biopsy", "relevant": ["travis2015who#squamous"]}
+{"query": "small labelled datasets for imaging biomarkers, self-supervised pre-training", "relevant": ["pai2024foundation#small-data"]}
+{"query": "are saliency heatmaps reliable explanations", "relevant": ["adebayo2018sanity#saliency", "selvaraju2017gradcam#limits"]}
+{"query": "human oversight requirements for high-risk medical AI", "relevant": ["euaiact2024#human-oversight"]}
+{"query": "logging and traceability obligations for AI systems", "relevant": ["euaiact2024#transparency"]}
+{"query": "deep learning lung cancer screening compared with radiologists", "relevant": ["ardila2019endtoend#screening-dl"]}

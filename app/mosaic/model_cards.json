@@ -1,0 +1,59 @@
+{
+  "heads": {
+    "malignancy": {
+      "task": "malignancy",
+      "model": "Small 3D CNN (Stage 2)",
+      "metric": "AUC",
+      "value": 0.922,
+      "ci_low": 0.830,
+      "ci_high": 0.982,
+      "n_test": 66,
+      "n_pos": 30,
+      "source": "Stage 2 report, Table 4.2 (LIDC-IDRI test set, 27 patients)"
+    },
+    "subtype": {
+      "task": "subtype",
+      "model": "Multi-task ResNet-10 3D (Stage 2)",
+      "metric": "balanced_accuracy",
+      "value": 0.402,
+      "ci_low": null,
+      "ci_high": null,
+      "n_test": 27,
+      "n_pos": null,
+      "source": "results_s2/multitask_aux_metrics.json"
+    },
+    "EGFR": {
+      "task": "EGFR",
+      "model": "Multi-task ResNet-10 3D (Stage 2)",
+      "metric": "AUC",
+      "value": 0.678,
+      "ci_low": 0.409,
+      "ci_high": 0.906,
+      "n_test": 23,
+      "n_pos": 4,
+      "source": "results_s2/multitask_aux_metrics.json"
+    },
+    "KRAS": {
+      "task": "KRAS",
+      "model": "Multi-task ResNet-10 3D (Stage 2)",
+      "metric": "AUC",
+      "value": 0.428,
+      "ci_low": 0.125,
+      "ci_high": 0.759,
+      "n_test": 21,
+      "n_pos": 6,
+      "source": "results_s2/multitask_aux_metrics.json"
+    },
+    "ALK": {
+      "task": "ALK",
+      "model": "Multi-task ResNet-10 3D (Stage 2)",
+      "metric": "AUC",
+      "value": 0.650,
+      "ci_low": 0.430,
+      "ci_high": 0.850,
+      "n_test": 21,
+      "n_pos": 1,
+      "source": "results_s2/multitask_aux_metrics.json"
+    }
+  }
+}

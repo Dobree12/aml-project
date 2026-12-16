@@ -18,3 +18,12 @@ CLAUDE.md
 
 # original course template archive
 docs.zip
+
+# Python caches
+__pycache__/
+*.pyc
+
+# Stage 3: saved agent runs (drafts, traces, reviews) and third-party text ingested into the RAG corpus
+app/runs/
+app/mosaic/knowledge/ingested_corpus.jsonl
+app/mosaic/knowledge/sources/
